@@ -193,6 +193,17 @@ def track_by_stored_path(session: Session, stored_path: str) -> Optional[Track]:
     return session.get(Track, track_id) if track_id is not None else None
 
 
+def stores_music_files(session: Session) -> bool:
+    """Return whether the database knows a Playlist folder or a file of any track."""
+    folder = session.scalar(
+        select(Playlist.id).where(Playlist.local_folder_path.is_not(None)).limit(1)
+    )
+    if folder is not None:
+        return True
+    stmt = text("SELECT 1 FROM tracks, json_each(tracks.file_paths) LIMIT 1")
+    return session.execute(stmt).first() is not None
+
+
 def playlist_rows(session: Session, playlist_id: int) -> dict[int, PlaylistTrack]:
     """Return the playlist's rows keyed by track ID."""
     rows = session.scalars(

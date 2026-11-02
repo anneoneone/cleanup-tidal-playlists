@@ -30,7 +30,7 @@ from .paths import (
     name_key,
     nfc,
     playlists_root,
-    require_folder,
+    require_music_folder,
     resolve_stored_path,
     to_stored_path,
 )
@@ -60,7 +60,8 @@ def refresh_music_folder(
     playlist_name: Optional[str] = None,
 ) -> MusicRefreshStats:
     """Scan ``<music>/Playlists`` and update file paths and Library tracks."""
-    require_folder(music_folder, "Music folder")
+    with db.session() as session:
+        require_music_folder(music_folder, repo.stores_music_files(session))
     stats = MusicRefreshStats()
     root = playlists_root(music_folder)
     folders = (

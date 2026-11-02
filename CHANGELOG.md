@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A Music folder set to its `Playlists` folder made every file look deleted: a sync
+  dropped Library tracks and downloaded files again into `Playlists/Playlists`.
+  Settings now refuse it, and refresh, Plan, download and import stop when the
+  Music folder has no `Playlists` folder
+
 ## [2.0.0] - Cratekeeper
 
 `tidal-cleanup` is now **Cratekeeper**. The command is `cratekeeper`; data moves to

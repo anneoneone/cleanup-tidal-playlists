@@ -23,7 +23,12 @@ from sqlalchemy import select
 from ..db import repository as repo
 from ..db.engine import Database
 from ..db.models import Playlist, PlaylistTrack, Track
-from ..music.paths import first_existing_file, nfc, require_folder
+from ..music.paths import (
+    first_existing_file,
+    nfc,
+    require_folder,
+    require_music_folder,
+)
 from .connection import fingerprint
 from .naming import NameRules, added_date
 from .plan import DELETE_GROUP, Change, ChangeKind, Plan, PlanGroup, PlaylistLink
@@ -153,7 +158,8 @@ class Planner:
         self, database: Any, rekordbox_db: str, playlist_name: Optional[str] = None
     ) -> Plan:
         """Return the Plan for ``database`` (an open library, ideally a copy)."""
-        require_folder(self.music_folder, "Music folder")
+        with self.db.session() as session:
+            require_music_folder(self.music_folder, repo.stores_music_files(session))
         lib = load_library(database)
         plan = Plan(
             created_at=repo.utc_now(),

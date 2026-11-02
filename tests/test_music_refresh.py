@@ -192,6 +192,25 @@ def test_missing_music_folder_fails_loudly(db: Database, tmp_path: Path) -> None
         refresh_music_folder(db, tmp_path / "unplugged")
 
 
+def test_playlists_folder_as_music_folder_changes_nothing(
+    db: Database, music: Path, make_mp3
+) -> None:
+    make_mp3(music / "Playlists" / "Peak" / "A - B.mp3")
+    refresh_music_folder(db, music)
+    with pytest.raises(FolderMissingError, match="is the Playlists folder"):
+        refresh_music_folder(db, music / "Playlists")
+    with db.session() as s:
+        assert all(row.in_local for row in s.scalars(select(PlaylistTrack)))
+
+
+def test_new_music_folder_needs_no_playlists_folder(
+    db: Database, tmp_path: Path
+) -> None:
+    new = tmp_path / "new"
+    new.mkdir()
+    assert refresh_music_folder(db, new).folders == 0
+
+
 def test_single_playlist_scope(db: Database, music: Path, make_mp3) -> None:
     make_mp3(music / "Playlists" / "One" / "A - B.mp3")
     make_mp3(music / "Playlists" / "Two" / "C - D.mp3")

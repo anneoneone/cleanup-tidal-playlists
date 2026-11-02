@@ -7,8 +7,11 @@ from cratekeeper.music.metadata import FileTags, read_file_tags
 from cratekeeper.music.paths import (
     FolderMissingError,
     first_existing_file,
+    is_playlists_folder,
     list_audio_files,
+    music_folder_problem,
     require_folder,
+    require_music_folder,
     simplify,
     to_stored_path,
 )
@@ -60,6 +63,30 @@ def test_paths_helpers(tmp_path: Path) -> None:
     assert simplify("Ünïcode & Co. (2024)") == "ünïcodeco2024"
     with pytest.raises(FolderMissingError, match="drive connected"):
         require_folder(tmp_path / "unplugged", "Music folder")
+
+
+def test_music_folder_must_hold_the_playlists_folder(tmp_path: Path) -> None:
+    music = tmp_path / "mp3"
+    (music / "Playlists").mkdir(parents=True)
+    assert music_folder_problem(music) is None
+    assert require_music_folder(music) == music
+    # The Playlists folder given in place of the Music folder, even after a
+    # download made a Playlists folder in it
+    playlists = music / "Playlists"
+    (playlists / "Playlists").mkdir()
+    assert is_playlists_folder(playlists) and not is_playlists_folder(music)
+    assert music_folder_problem(playlists, expect_files=False) == (
+        f"Music folder {playlists} is the Playlists folder. "
+        f"Use the folder that holds it: {music}"
+    )
+    with pytest.raises(FolderMissingError, match="is the Playlists folder"):
+        require_music_folder(playlists)
+    # A new Music folder has no Playlists folder until the first download
+    new = tmp_path / "new"
+    new.mkdir()
+    assert music_folder_problem(new, expect_files=False) is None
+    assert music_folder_problem(new) == f"Music folder {new} has no Playlists folder."
+    assert "drive connected" in (music_folder_problem(tmp_path / "gone", False) or "")
 
 
 def candidate(track_id: int, artist: str, title: str, **kw: object) -> Candidate:

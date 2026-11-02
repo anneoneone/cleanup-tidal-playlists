@@ -28,7 +28,7 @@ from ..db.models import (
 from ..download.tidal_dl import downloader_available
 from ..jobs import Job
 from ..migrate import v1_db_path
-from ..music.paths import first_existing_file
+from ..music.paths import first_existing_file, music_folder_problem
 from ..rekordbox.connection import RekordboxError, rekordbox_running
 from ..rekordbox.naming import NameRules, added_date
 from ..rekordbox.planner import is_vanished
@@ -104,12 +104,16 @@ def backup_out(info: BackupInfo) -> BackupOut:
 def status_out(app: App) -> StatusOut:
     """Build the dashboard status."""
     settings = app.settings
+    with app.db.session() as session:
+        problem = music_folder_problem(
+            settings.music_folder, repo.stores_music_files(session)
+        )
     checks = [
         Check(
             key="music_folder",
             label="Music folder",
-            ok=settings.music_folder.is_dir(),
-            detail=str(settings.music_folder),
+            ok=problem is None,
+            detail=problem or str(settings.music_folder),
         )
     ]
     if settings.bandcamp_folder is not None:

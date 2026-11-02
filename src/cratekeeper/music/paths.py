@@ -21,15 +21,54 @@ def require_folder(path: Path, label: str) -> Path:
     "all files were deleted".
     """
     if not path.is_dir():
-        raise FolderMissingError(
-            f"{label} not found: {path}. Is the drive connected and the setting right?"
-        )
+        raise FolderMissingError(_not_found(label, path))
     return path
+
+
+def _not_found(label: str, path: Path) -> str:
+    return f"{label} not found: {path}. Is the drive connected and the setting right?"
 
 
 def playlists_root(music_folder: Path) -> Path:
     """Return the folder that holds one sub-folder per Playlist."""
     return music_folder / PLAYLISTS_DIR
+
+
+def is_playlists_folder(path: Path) -> bool:
+    """Return whether ``path`` is named like the Playlists folder.
+
+    A Music folder with that name is the Playlists folder, chosen by mistake.
+    """
+    return name_key(path.name) == name_key(PLAYLISTS_DIR)
+
+
+def music_folder_problem(
+    music_folder: Path, expect_files: bool = True
+) -> Optional[str]:
+    """Return why ``music_folder`` can't be used, or ``None``.
+
+    The Music folder holds the Playlists folder. Without it, every stored file would
+    look deleted. A new Music folder has no Playlists folder yet: ``expect_files``
+    is False while the database stores no files.
+    """
+    if not music_folder.is_dir():
+        return _not_found("Music folder", music_folder)
+    if is_playlists_folder(music_folder):
+        return (
+            f"Music folder {music_folder} is the {PLAYLISTS_DIR} folder. "
+            f"Use the folder that holds it: {music_folder.parent}"
+        )
+    if expect_files and not playlists_root(music_folder).is_dir():
+        return f"Music folder {music_folder} has no {PLAYLISTS_DIR} folder."
+    return None
+
+
+def require_music_folder(music_folder: Path, expect_files: bool = True) -> Path:
+    """Return ``music_folder``, or raise :class:`FolderMissingError` (see above)."""
+    problem = music_folder_problem(music_folder, expect_files)
+    if problem is not None:
+        raise FolderMissingError(problem)
+    return music_folder
 
 
 def nfc(value: str) -> str:

@@ -76,6 +76,23 @@ def test_status_lists_checks_and_counts(client: TestClient) -> None:
     assert body["current_job"] is None
 
 
+def test_settings_refuse_the_playlists_folder_as_music_folder(
+    client: TestClient, core: App
+) -> None:
+    music = core.settings.music_folder
+    before = core.home.config_file.read_text()
+    response = client.put(
+        "/api/settings",
+        json={"music_folder": str(music / "Playlists")},
+        headers=HEADERS,
+    )
+    assert response.status_code == 422
+    [error] = response.json()["detail"]
+    assert error["loc"] == ["music_folder"]
+    assert error["msg"].endswith(f"Choose the folder that holds it: {music}")
+    assert core.home.config_file.read_text() == before
+
+
 def test_sync_plan_apply_flow(client: TestClient, core: App) -> None:
     run_id = offline_sync(client, core)
 

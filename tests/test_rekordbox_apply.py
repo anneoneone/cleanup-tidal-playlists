@@ -350,6 +350,10 @@ def test_missing_folders_stop_planning(world: World, tmp_path: Path) -> None:
     world.music = tmp_path / "unplugged-music"
     with pytest.raises(FolderMissingError, match="Music folder"):
         world.plan()
+    world.music = tmp_path / "empty-music"
+    world.music.mkdir()
+    with pytest.raises(FolderMissingError, match="has no Playlists folder"):
+        world.plan()
 
 
 def test_playlists_without_files_are_not_created(world: World) -> None:

@@ -28,7 +28,7 @@ from ..music.library_import import (
     import_library_track,
     import_target,
 )
-from ..music.paths import FolderMissingError
+from ..music.paths import FolderMissingError, is_playlists_folder
 from ..pipeline import (
     PlanClosedError,
     SyncOptions,
@@ -271,6 +271,7 @@ def _router() -> APIRouter:  # noqa: C901 - one place lists every route
             )
         except ValidationError as exc:
             raise HTTPException(status_code=422, detail=exc.errors()) from exc
+        _check_music_folder(settings.music_folder)
         settings.save(core.home)
         core.reload_settings()
         return _settings_out(core)
@@ -291,6 +292,8 @@ def _router() -> APIRouter:  # noqa: C901 - one place lists every route
             Settings.model_validate({body.field: str(path)})
         except ValidationError as exc:
             raise HTTPException(status_code=422, detail=exc.errors()) from exc
+        if body.field == "music_folder":
+            _check_music_folder(path)
         return PickPathOut(path=str(path))
 
     @router.get("/settings/tag-mapping")
@@ -412,6 +415,19 @@ def _scan_sticks(core: App) -> scan.ScanResult:
     # The job lock keeps syncs (here or in the CLI) out while stick data changes.
     with held_lock(core.home.lock_file):
         return scan.scan_sticks(core.db, core.settings.music_folder, core.rules())
+
+
+def _check_music_folder(path: Path) -> None:
+    """Refuse the Playlists folder as the Music folder (stored paths start with it)."""
+    if is_playlists_folder(path):
+        message = (
+            f"This is the Playlists folder. Choose the folder that holds it: "
+            f"{path.parent}"
+        )
+        raise HTTPException(
+            status_code=422,
+            detail=[{"loc": ["music_folder"], "msg": message, "type": "value_error"}],
+        )
 
 
 def _settings_out(core: App) -> SettingsOut:
