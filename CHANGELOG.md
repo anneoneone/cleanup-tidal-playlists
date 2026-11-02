@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Playlist counts used stored paths while the track rows checked the disk, so they
   disagreed. Counts are now grouped like the columns (Source, Download, Rekordbox),
   don't overlap, and show their tracks when clicked
+- The Plan replaced Rekordbox entries it could not match by path: through a
+  symlinked folder (`~/Music/DJing` → another drive), or when a track has copies
+  in several Playlist folders. It now compares real paths, keeps what the
+  Rekordbox playlist already holds (also the same song as another file), and so
+  no longer imports the same file twice
 
 ## [2.0.0] - Cratekeeper
 

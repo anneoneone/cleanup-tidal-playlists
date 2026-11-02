@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import os
 import unicodedata
 from pathlib import Path
-from typing import Iterable, Optional
+from typing import Iterable, Optional, Union
 
 PLAYLISTS_DIR = "Playlists"
 AUDIO_EXTENSIONS = (".mp3", ".flac", ".wav", ".aac", ".m4a", ".mp4", ".aiff", ".aif")
@@ -74,6 +75,15 @@ def require_music_folder(music_folder: Path, expect_files: bool = True) -> Path:
 def nfc(value: str) -> str:
     """Return ``value`` in NFC form (macOS file names come back as NFD)."""
     return unicodedata.normalize("NFC", value)
+
+
+def file_key(path: Union[str, Path]) -> str:
+    """Return one key for every path to a file: symlinks resolved, NFC.
+
+    Rekordbox may store a path through a symlink (``~/Music/DJing`` pointing at
+    another drive) while a setting names the real folder.
+    """
+    return nfc(os.path.realpath(path))
 
 
 def name_key(value: str) -> str:

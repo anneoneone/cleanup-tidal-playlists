@@ -62,8 +62,11 @@ Migrations live in `db/migrations` and run when Cratekeeper starts.
 - **Playlists ↔ Rekordbox playlists** (`rekordbox/planner.py`): stored ID, then the
   Rekordbox name inside the target folder, then unique name fallbacks.
 - **Tracks ↔ Rekordbox collection** (`rekordbox/planner.py`, `rekordbox/content.py`):
-  file path, stored content ID (if it points at one of the track's files), ISRC,
-  then title + artist (unique only).
+  any of the track's files (paths compared with symlinks resolved), the stored
+  content ID only if it points at one of them, then ISRC, then title + artist
+  (unique only). What the Rekordbox playlist already holds wins: a copy of the
+  track's file, or the same song as another file (same ISRC, or same title and an
+  artist in common), so its cues stay.
 
 ## Apply
 

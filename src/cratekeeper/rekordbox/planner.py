@@ -12,6 +12,7 @@ Existing track order in Rekordbox is never changed; new tracks are appended.
 from __future__ import annotations
 
 import logging
+import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,10 +25,13 @@ from ..db import repository as repo
 from ..db.engine import Database
 from ..db.models import Playlist, PlaylistTrack, Track
 from ..music.paths import (
+    file_key,
     first_existing_file,
     nfc,
     require_folder,
     require_music_folder,
+    resolve_stored_path,
+    simplify,
 )
 from .connection import fingerprint
 from .naming import NameRules, added_date
@@ -45,6 +49,38 @@ class _Member:
     order: Any
 
 
+# Splits "A, B & C feat. D" into artists
+_ARTIST_SEPARATORS = re.compile(r",|&|\band\b|\bfeat\b\.?|\bft\b\.?|\bvs\b\.?", re.I)
+
+
+def _artist_keys(names: str) -> frozenset[str]:
+    return frozenset(
+        key for part in _ARTIST_SEPARATORS.split(names) if (key := simplify(part))
+    )
+
+
+@dataclass(frozen=True)
+class _Song:
+    """What a Rekordbox entry says about its song."""
+
+    isrc: str
+    title: str  # simplified
+    artists: frozenset[str]
+
+    def is_track(self, track: Track) -> bool:
+        """Return whether this is the track's song (maybe as another file).
+
+        Two ISRCs decide. Else the title (with version) must match and the artists
+        overlap, so a v1 title-only match to another artist is no match.
+        """
+        if self.isrc and track.isrc:
+            return self.isrc == track.isrc.upper()
+        title = f"{track.title} {track.version}" if track.version else track.title
+        return self.title == simplify(title) and bool(
+            self.artists & _artist_keys(track.artist or "")
+        )
+
+
 @dataclass
 class _Library:
     """Read-only index of the Rekordbox library."""
@@ -53,13 +89,14 @@ class _Library:
     folders: dict[tuple[str, ...], str] = field(default_factory=dict)
     paths: dict[str, tuple[str, ...]] = field(default_factory=dict)  # ID -> path
     songs: dict[str, list[tuple[str, str, int]]] = field(default_factory=dict)
-    content_by_path: dict[str, str] = field(default_factory=dict)
+    content_by_file: dict[str, list[str]] = field(default_factory=dict)  # file_key
     content_path: dict[str, str] = field(default_factory=dict)
     content_genre: dict[str, Optional[str]] = field(default_factory=dict)
     content_by_isrc: dict[str, list[str]] = field(default_factory=dict)
     content_by_title_artist: dict[tuple[str, str], list[str]] = field(
         default_factory=dict
     )
+    content_song: dict[str, _Song] = field(default_factory=dict)
 
     def folder_of(self, playlist_id: str) -> tuple[str, ...]:
         row = self.playlists.get(playlist_id)
@@ -110,10 +147,10 @@ def _index_songs(database: Any, lib: _Library) -> None:
 def _index_contents(database: Any, lib: _Library) -> None:
     query = database.session.query
     genres = {str(i): n for i, n in query(tables.DjmdGenre.ID, tables.DjmdGenre.Name)}
-    artists = {
-        str(i): (n or "").casefold()
-        for i, n in query(tables.DjmdArtist.ID, tables.DjmdArtist.Name)
+    artist_names = {
+        str(i): n or "" for i, n in query(tables.DjmdArtist.ID, tables.DjmdArtist.Name)
     }
+    artists = {i: n.casefold() for i, n in artist_names.items()}
     columns = (
         tables.DjmdContent.ID,
         tables.DjmdContent.FolderPath,
@@ -127,13 +164,18 @@ def _index_contents(database: Any, lib: _Library) -> None:
         file_path = nfc(str(folder_path or ""))
         lib.content_path[cid] = file_path
         if file_path:
-            lib.content_by_path.setdefault(file_path, cid)
+            lib.content_by_file.setdefault(file_key(file_path), []).append(cid)
         lib.content_genre[cid] = genres.get(str(genre_id)) if genre_id else None
         if isrc:
             lib.content_by_isrc.setdefault(str(isrc).upper(), []).append(cid)
         if title and artist_id:
             key = (str(title).casefold(), artists.get(str(artist_id), ""))
             lib.content_by_title_artist.setdefault(key, []).append(cid)
+        lib.content_song[cid] = _Song(
+            isrc=str(isrc or "").upper(),
+            title=simplify(str(title or "")),
+            artists=_artist_keys(artist_names.get(str(artist_id), "")),
+        )
 
 
 class Planner:
@@ -275,6 +317,13 @@ class Planner:
         members.sort(key=lambda m: (m.order, m.track.id))
         return members
 
+    def _files(self, track: Track) -> list[Path]:
+        """Return the track's files that exist on disk."""
+        paths = (
+            resolve_stored_path(p, self.music_folder) for p in track.file_paths or []
+        )
+        return [p for p in paths if p.is_file()]
+
     def _track_genres(
         self, playlists: list[Playlist], members: dict[int, list[_Member]]
     ) -> dict[int, str]:
@@ -317,20 +366,35 @@ class Planner:
             matcher.claim(playlist.id, found)
         return matcher.matches
 
-    def _content_for(self, member: _Member, lib: _Library) -> Optional[str]:
-        path = nfc(str(member.path))
-        if path in lib.content_by_path:
-            return lib.content_by_path[path]
+    def _content_for(
+        self, member: _Member, lib: _Library, present: frozenset[str] = frozenset()
+    ) -> Optional[str]:
+        """Return the Rekordbox content of a member, or ``None`` to import it.
+
+        Every copy of the track's file counts. What the Rekordbox playlist already
+        holds (``present``) wins: a copy of the file, then the same song as another
+        file. So a track with copies in several folders keeps its entries and cues.
+        """
         track = member.track
-        stored = track.rekordbox_content_id
-        if stored and stored in lib.content_path:
-            stored_path = lib.content_path[stored]
-            own_paths = {
-                nfc(str(first_existing_file([p], self.music_folder) or ""))
-                for p in track.file_paths or []
-            }
-            if stored_path and stored_path in own_paths:
-                return stored
+        files = [member.path, *self._files(track)]
+        found = [
+            cid
+            for key in dict.fromkeys(file_key(f) for f in files)
+            for cid in lib.content_by_file.get(key, [])
+        ]
+        in_playlist = [cid for cid in found if cid in present]
+        if in_playlist:
+            return in_playlist[0]
+        held = sorted(
+            cid
+            for cid in present
+            if cid in lib.content_song and lib.content_song[cid].is_track(track)
+        )
+        if held:  # the playlist holds the song as another file: keep that entry
+            return held[0]
+        if found:
+            stored = track.rekordbox_content_id
+            return stored if stored in found else found[0]
         if track.isrc:
             hits = lib.content_by_isrc.get(track.isrc.upper(), [])
             if len(hits) == 1:
@@ -427,7 +491,8 @@ class Planner:
         genre_done: set[str],
     ) -> dict[int, str]:
         current = lib.songs.get(rb_id, []) if rb_id else []
-        wanted = [(m, self._content_for(m, lib)) for m in members]
+        present = frozenset(cid for _, cid, _ in current)
+        wanted = [(m, self._content_for(m, lib, present)) for m in members]
         content_ids = {m.track.id: cid for m, cid in wanted if cid is not None}
         group.changes += self._import_and_genre_changes(wanted, lib, genres, genre_done)
         if self.prune_tracks:
