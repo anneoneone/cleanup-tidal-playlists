@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in several Playlist folders. It now compares real paths, keeps what the
   Rekordbox playlist already holds (also the same song as another file), and so
   no longer imports the same file twice
+- A changed Bandcamp folder setting (symlink or real path) made every Bandcamp
+  file a new track
 
 ## [2.0.0] - Cratekeeper
 
