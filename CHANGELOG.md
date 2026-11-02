@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   no longer imports the same file twice
 - A changed Bandcamp folder setting (symlink or real path) made every Bandcamp
   file a new track
+- v1 file paths in NFD gave a file two owners; they are now stored in NFC
 
 ## [2.0.0] - Cratekeeper
 

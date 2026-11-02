@@ -1,4 +1,6 @@
+import json
 import sqlite3
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -82,6 +84,28 @@ def test_v1_database_is_upgraded_and_keeps_rows(tmp_path: Path) -> None:
         assert row.in_bandcamp is False
         run = repo.start_run(session, RunKind.SYNC)
         assert run.id == 1
+
+
+def test_v1_file_paths_are_stored_in_nfc(tmp_path: Path) -> None:
+    path = tmp_path / "v1.db"
+    make_v1_database(path)
+    nfc = "Playlists/Mai ↗️/Olsvangèr - Café.mp3"
+    nfd = unicodedata.normalize("NFD", nfc)
+    assert nfd != nfc
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            "UPDATE tracks SET file_paths = ? WHERE id = 1", (json.dumps([nfd, nfc]),)
+        )
+        folder_nfd = unicodedata.normalize("NFD", "Playlists/Olsvangèr")
+        conn.execute("UPDATE playlists SET local_folder_path = ?", (folder_nfd,))
+
+    Database(path).prepare()
+
+    with sqlite3.connect(path) as conn:
+        paths = conn.execute("SELECT file_paths FROM tracks").fetchone()[0]
+        folder = conn.execute("SELECT local_folder_path FROM playlists").fetchone()[0]
+    assert json.loads(paths) == [nfc]
+    assert folder == "Playlists/Olsvangèr"
 
 
 def test_prepare_is_idempotent(tmp_path: Path) -> None:
