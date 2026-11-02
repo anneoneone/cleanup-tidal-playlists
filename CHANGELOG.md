@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dropped Library tracks and downloaded files again into `Playlists/Playlists`.
   Settings now refuse it, and refresh, Plan, download and import stop when the
   Music folder has no `Playlists` folder
+- Playlist counts used stored paths while the track rows checked the disk, so they
+  disagreed. Counts are now grouped like the columns (Source, Download, Rekordbox),
+  don't overlap, and show their tracks when clicked
 
 ## [2.0.0] - Cratekeeper
 

@@ -13,9 +13,10 @@ export interface PlaylistFilter {
 export const SORT_KEYS = [
   "name",
   "folder",
-  "tracks_tidal",
+  "tracks_total",
   "tracks_with_file",
-  "tracks_without_file",
+  "tracks_to_download",
+  "tracks_missing",
   "tracks_in_rekordbox",
 ] as const;
 export type SortKey = (typeof SORT_KEYS)[number];

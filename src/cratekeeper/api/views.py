@@ -6,6 +6,7 @@ import shutil
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
+from pathlib import Path
 from typing import Any, Optional
 
 from sqlalchemy import func, select
@@ -263,11 +264,47 @@ def track_state(
     )
 
 
+@dataclass
+class FileCheck:
+    """Finds the file of a track: on disk, or from its stored paths.
+
+    Stored paths are used when the Music folder can't be read (``problem``), so an
+    unplugged drive doesn't make every file look missing.
+    """
+
+    music_folder: Path
+    problem: Optional[str] = None
+    _found: dict[int, Optional[Path]] = field(default_factory=dict)
+
+    def file(self, track: Track) -> Optional[Path]:
+        """Return the track's file, or ``None``."""
+        if track.id not in self._found:
+            self._found[track.id] = self._find(track)
+        return self._found[track.id]
+
+    def _find(self, track: Track) -> Optional[Path]:
+        if self.problem is None:
+            return first_existing_file(track.file_paths, self.music_folder)
+        # Shown as stored: joined to a wrong Music folder it would be wrong too
+        stored = track.file_paths or []
+        return Path(stored[0]) if stored else None
+
+
+def file_check(app: App, session: Session) -> FileCheck:
+    """Return the file check for the current Music folder."""
+    music = app.settings.music_folder
+    return FileCheck(
+        music, music_folder_problem(music, repo.stores_music_files(session))
+    )
+
+
 def playlist_out(
-    playlist: Playlist, rows: list[tuple[PlaylistTrack, Track]], rules: NameRules
+    playlist: Playlist,
+    rows: list[tuple[PlaylistTrack, Track]],
+    rules: NameRules,
+    states: Sequence[TrackState],
 ) -> PlaylistOut:
-    """Convert a Playlist with counts (file presence = stored path, fast)."""
-    states = [track_state(r, t, bool(t.file_paths)) for r, t in rows]
+    """Convert a Playlist with counts; ``states`` belong to ``rows``, in order."""
     sources: list[Source] = []
     if playlist.in_tidal:
         sources.append("tidal")
@@ -286,15 +323,17 @@ def playlist_out(
         folder=rules.folder_path(tags),
         rekordbox_name=rules.rekordbox_name(tags),
         in_rekordbox=playlist.rekordbox_playlist_id is not None,
+        tracks_total=len(states),
         tracks_tidal=count(lambda s: "tidal" in s.sources),
         tracks_bandcamp=count(lambda s: "bandcamp" in s.sources),
         tracks_library=count(lambda s: "library" in s.sources),
         tracks_with_file=count(lambda s: s.download == "present"),
-        tracks_without_file=count(
-            lambda s: bool(s.sources) and s.download in ("absent", "missing")
-        ),
+        tracks_to_download=count(lambda s: bool(s.sources) and s.download == "absent"),
         tracks_missing=count(lambda s: s.download == "missing"),
-        tracks_in_rekordbox=count(lambda s: s.rekordbox != "absent"),
+        tracks_in_rekordbox=count(lambda s: s.rekordbox == "present"),
+        tracks_not_in_rekordbox=count(
+            lambda s: bool(s.sources) and s.rekordbox == "absent"
+        ),
         tracks_unsynced=count(lambda s: "unsynced" in (s.download, s.rekordbox)),
         last_synced_at=playlist.last_synced_at,
     )
@@ -304,28 +343,34 @@ def playlists_out(app: App) -> list[PlaylistOut]:
     """Return all Playlists with counts."""
     rules = app.rules()
     with app.db.session() as session:
+        files = file_check(app, session)
         rows = _load_rows(session)
-        return [
-            playlist_out(p, rows.get(p.id, []), rules)
-            for p in repo.all_playlists(session)
-        ]
+        result = []
+        for playlist in repo.all_playlists(session):
+            own = rows.get(playlist.id, [])
+            states = [track_state(r, t, files.file(t) is not None) for r, t in own]
+            result.append(playlist_out(playlist, own, rules, states))
+        return result
 
 
 def playlist_detail_out(app: App, playlist_id: int) -> Optional[PlaylistDetailOut]:
-    """Return one Playlist with its Tracks (file presence checked on disk)."""
+    """Return one Playlist with its Tracks."""
     rules = app.rules()
-    music = app.settings.music_folder
     with app.db.session() as session:
         playlist = session.get(Playlist, playlist_id)
         if playlist is None:
             return None
+        files = file_check(app, session)
         rows = _load_rows(session, [playlist_id]).get(playlist_id, [])
         sticks = _sticks_by_track(session, playlist_id)
-        base = playlist_out(playlist, rows, rules)
+        paths = [files.file(track) for _, track in rows]
+        states = [
+            track_state(row, track, path is not None, sticks.get(track.id, ()))
+            for (row, track), path in zip(rows, paths, strict=True)
+        ]
+        base = playlist_out(playlist, rows, rules, states)
         tracks = []
-        for row, track in rows:
-            path = first_existing_file(track.file_paths, music)
-            state = track_state(row, track, path is not None, sticks.get(track.id, ()))
+        for (row, track), path, state in zip(rows, paths, states, strict=True):
             tracks.append(
                 TrackOut(
                     id=track.id,
@@ -351,7 +396,9 @@ def playlist_detail_out(app: App, playlist_id: int) -> Optional[PlaylistDetailOu
                 )
             )
         tracks.sort(key=lambda t: (t.added_at is None, t.added_at, t.id))
-        return PlaylistDetailOut(**base.model_dump(), tracks=tracks)
+        return PlaylistDetailOut(
+            **base.model_dump(), tracks=tracks, files_problem=files.problem
+        )
 
 
 def _sticks_by_track(

@@ -6,7 +6,13 @@ export type TargetState = TrackOut["download"];
 /** "none": removed from every Source. */
 export type TrackSourceFilter = "all" | Source | "none";
 export type TrackStateFilter =
-  "all" | "to_download" | "missing" | "unsynced" | "not_in_rekordbox" | "in_rekordbox";
+  | "all"
+  | "on_disk"
+  | "to_download"
+  | "missing"
+  | "unsynced"
+  | "not_in_rekordbox"
+  | "in_rekordbox";
 /**
  * USB sticks: a track is on a stick when the stick's copy of this playlist holds it.
  * "none" and "off:<id>" only count tracks that are still in a Source: the ones that
@@ -45,6 +51,8 @@ function matchesState(track: TrackOut, state: TrackStateFilter): boolean {
   switch (state) {
     case "all":
       return true;
+    case "on_disk":
+      return track.download === "present";
     case "to_download":
       return wanted && track.download === "absent";
     case "missing":
@@ -54,7 +62,7 @@ function matchesState(track: TrackOut, state: TrackStateFilter): boolean {
     case "not_in_rekordbox":
       return wanted && track.rekordbox === "absent";
     case "in_rekordbox":
-      return track.rekordbox !== "absent";
+      return track.rekordbox === "present";
   }
 }
 

@@ -1,10 +1,10 @@
 import { Link, useParams, useSearchParams } from "react-router";
 import { isApiError } from "../api/client";
 import { useImportFiles, usePlaylist, useSticks } from "../api/queries";
-import type { StickOut, TrackOut } from "../api/types";
+import type { PlaylistDetailOut, StickOut, TrackOut } from "../api/types";
 import { Badge, SourceBadges } from "../components/Badge";
 import { cx } from "../components/cx";
-import { EmptyState, ErrorNotice, Loading } from "../components/Feedback";
+import { EmptyState, ErrorNotice, Loading, Notice } from "../components/Feedback";
 import { Select, TextInput } from "../components/form";
 import { PageHeader } from "../components/PageHeader";
 import { type SortDir, SortHeader } from "../components/SortHeader";
@@ -39,6 +39,7 @@ const SOURCES: { value: TrackSourceFilter; label: string }[] = [
 
 const STATES: { value: TrackStateFilter; label: string }[] = [
   { value: "all", label: "Any status" },
+  { value: "on_disk", label: "On disk" },
   { value: "to_download", label: "Not downloaded" },
   { value: "missing", label: "File missing" },
   { value: "unsynced", label: "Unsynced" },
@@ -107,16 +108,6 @@ function PlaylistDetailView({ id }: { id: number }) {
     );
   }
   const playlist = query.data;
-  const counts: [string, number, boolean?][] = [
-    ["Tidal", playlist.tracks_tidal],
-    ["Bandcamp", playlist.tracks_bandcamp],
-    ["Library", playlist.tracks_library],
-    ["With file", playlist.tracks_with_file],
-    ["Without file", playlist.tracks_without_file, playlist.tracks_without_file > 0],
-    ["File missing", playlist.tracks_missing, playlist.tracks_missing > 0],
-    ["In Rekordbox", playlist.tracks_in_rekordbox],
-    ["Unsynced", playlist.tracks_unsynced, playlist.tracks_unsynced > 0],
-  ];
 
   // Show sticks once one was scanned (the stick list also names the filter options)
   const knownSticks = sticks.data ?? [];
@@ -160,6 +151,12 @@ function PlaylistDetailView({ id }: { id: number }) {
         actions={<ImportButton importer={importer} />}
       />
       <ImportResults importer={importer} />
+      {playlist.files_problem && (
+        <Notice tone="warning" title="Files can't be checked" className="mb-4">
+          <p>{playlist.files_problem}</p>
+          <p>File states show the last refresh.</p>
+        </Notice>
+      )}
       <section
         className="mb-6 rounded-lg border border-line bg-surface p-4"
         aria-label="Playlist details"
@@ -186,21 +183,11 @@ function PlaylistDetailView({ id }: { id: number }) {
             </dd>
           </div>
         </dl>
-        <dl className="mt-4 grid grid-cols-4 gap-3 border-t border-line pt-4 lg:grid-cols-8">
-          {counts.map(([label, value, warn]) => (
-            <div key={label}>
-              <dt className="text-xs text-muted">{label}</dt>
-              <dd
-                className={cx(
-                  "tabular text-lg font-semibold",
-                  warn && "text-amber-700 dark:text-amber-300",
-                )}
-              >
-                {formatCount(value)}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <TrackCounts
+          playlist={playlist}
+          filter={filter}
+          onShow={(source, state) => update({ q: null, source, state, stick: null })}
+        />
       </section>
 
       <h2 className="mb-2 text-base font-semibold">
@@ -357,6 +344,122 @@ function PlaylistDetailView({ id }: { id: number }) {
         </>
       )}
     </>
+  );
+}
+
+interface CountTile {
+  label: string;
+  value: number;
+  source?: TrackSourceFilter;
+  state?: TrackStateFilter;
+  /** Shown in this color when above 0. */
+  warn?: "amber" | "red";
+}
+
+function countGroups(p: PlaylistDetailOut): { title: string; tiles: CountTile[] }[] {
+  return [
+    {
+      title: "Source",
+      tiles: [
+        { label: "Tidal", value: p.tracks_tidal, source: "tidal" },
+        { label: "Bandcamp", value: p.tracks_bandcamp, source: "bandcamp" },
+        { label: "Library", value: p.tracks_library, source: "library" },
+      ],
+    },
+    {
+      title: "Download",
+      tiles: [
+        { label: "On disk", value: p.tracks_with_file, state: "on_disk" },
+        {
+          label: "Not downloaded",
+          value: p.tracks_to_download,
+          state: "to_download",
+          warn: "amber",
+        },
+        { label: "File missing", value: p.tracks_missing, state: "missing", warn: "red" },
+      ],
+    },
+    {
+      title: "Rekordbox",
+      tiles: [
+        { label: "In Rekordbox", value: p.tracks_in_rekordbox, state: "in_rekordbox" },
+        {
+          label: "Not in Rekordbox",
+          value: p.tracks_not_in_rekordbox,
+          state: "not_in_rekordbox",
+          warn: "amber",
+        },
+      ],
+    },
+    {
+      title: "Removed from all Sources",
+      tiles: [
+        { label: "Unsynced", value: p.tracks_unsynced, state: "unsynced", warn: "amber" },
+      ],
+    },
+  ];
+}
+
+/** Track counts per table column; a count shows its tracks when clicked. */
+function TrackCounts({
+  playlist,
+  filter,
+  onShow,
+}: {
+  playlist: PlaylistDetailOut;
+  filter: TrackFilter;
+  onShow: (source: TrackSourceFilter | null, state: TrackStateFilter | null) => void;
+}) {
+  const onlyBy = (tile: CountTile) =>
+    filter.query === "" &&
+    filter.stick === "all" &&
+    filter.source === (tile.source ?? "all") &&
+    filter.state === (tile.state ?? "all");
+  return (
+    <div className="mt-4 grid gap-x-6 gap-y-4 border-t border-line pt-4 sm:grid-cols-2 2xl:grid-cols-4">
+      {countGroups(playlist).map((group) => (
+        <section key={group.title} aria-label={group.title}>
+          <h3 className="mb-1 text-xs font-medium text-muted">{group.title}</h3>
+          <div className="flex flex-wrap gap-1">
+            {group.tiles.map((tile) => {
+              const active = onlyBy(tile);
+              return (
+                <button
+                  key={tile.label}
+                  type="button"
+                  aria-pressed={active}
+                  title={active ? "Show all tracks" : `Show only: ${tile.label}`}
+                  onClick={() =>
+                    active
+                      ? onShow(null, null)
+                      : onShow(tile.source ?? null, tile.state ?? null)
+                  }
+                  className={cx(
+                    "min-w-24 rounded-md px-2 py-1 text-left hover:bg-surface-2",
+                    active && "bg-accent-soft ring-1 ring-accent/40 hover:bg-accent-soft",
+                  )}
+                >
+                  <span className="block text-xs text-muted">{tile.label}</span>
+                  <span
+                    className={cx(
+                      "tabular block text-lg font-semibold",
+                      tile.value > 0 &&
+                        tile.warn === "amber" &&
+                        "text-amber-700 dark:text-amber-300",
+                      tile.value > 0 &&
+                        tile.warn === "red" &&
+                        "text-red-700 dark:text-red-400",
+                    )}
+                  >
+                    {formatCount(tile.value)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
   );
 }
 

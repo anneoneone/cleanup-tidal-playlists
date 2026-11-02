@@ -11,14 +11,16 @@ function playlist(overrides: Partial<PlaylistOut>): PlaylistOut {
     folder: ["Genre", "Techno"],
     rekordbox_name: "Peak Time ⬆️",
     in_rekordbox: true,
+    tracks_total: 10,
     tracks_tidal: 10,
     tracks_bandcamp: 0,
     tracks_library: 0,
     tracks_missing: 0,
     tracks_unsynced: 0,
     tracks_with_file: 9,
-    tracks_without_file: 1,
+    tracks_to_download: 1,
     tracks_in_rekordbox: 9,
+    tracks_not_in_rekordbox: 1,
     ...overrides,
   };
 }
@@ -30,6 +32,7 @@ const dub = playlist({
   rekordbox_name: "Dub Lab",
   sources: ["bandcamp"],
   in_rekordbox: false,
+  tracks_total: 3,
   tracks_tidal: 0,
   tracks_with_file: 3,
 });
@@ -65,7 +68,7 @@ describe("filterAndSort", () => {
       3, 2, 1,
     ]);
     expect(
-      filterAndSort(list, DEFAULT_FILTER, "tracks_tidal", "desc").map((p) => p.id),
+      filterAndSort(list, DEFAULT_FILTER, "tracks_total", "desc").map((p) => p.id),
     ).toEqual([3, 1, 2]);
   });
 
