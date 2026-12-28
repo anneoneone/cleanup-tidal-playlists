@@ -6,6 +6,7 @@ from contextlib import suppress
 from dataclasses import dataclass
 from typing import Optional
 
+from .backups import create_backup
 from .db import repository as repo
 from .db.engine import Database
 from .home import Home
@@ -28,10 +29,21 @@ class App:
 
     @classmethod
     def open(cls, home: Optional[Home] = None) -> App:
-        """Load the settings and prepare the database (created if missing)."""
+        """Load the settings and prepare the database (created if missing).
+
+        A Backup is taken before existing data is migrated.
+        """
         home = (home or Home.resolve()).ensure()
         settings = Settings.load(home)
         db = Database(home.db_file)
+        if db.needs_upgrade():
+            create_backup(
+                home,
+                db,
+                "before-upgrade",
+                keep_full=settings.backups_keep_full,
+                keep_db=settings.backups_keep_db,
+            )
         db.prepare()
         # While another process runs a job, its "running" run is not stale.
         with suppress(JobBusyError), held_lock(home.lock_file), db.session() as s:

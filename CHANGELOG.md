@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A changed Bandcamp folder setting (symlink or real path) made every Bandcamp
   file a new track
 - v1 file paths in NFD gave a file two owners; they are now stored in NFC
+- A new version changed the database at its first start without a Backup. It now
+  takes a database Backup first
 
 ## [2.0.0] - Cratekeeper
 

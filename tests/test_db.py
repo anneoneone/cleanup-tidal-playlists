@@ -1,11 +1,14 @@
 import json
 import sqlite3
 import unicodedata
+from contextlib import closing
 from pathlib import Path
 
 import pytest
 from sqlalchemy import select, text
 
+from cratekeeper.app import App
+from cratekeeper.backups import list_backups
 from cratekeeper.db import (
     Database,
     DatabaseError,
@@ -20,6 +23,7 @@ from cratekeeper.db import (
 )
 from cratekeeper.db import repository as repo
 from cratekeeper.db.engine import table_names
+from cratekeeper.home import Home
 
 V1_SCHEMA = Path(__file__).parent / "data" / "v1_schema.sql"
 
@@ -114,6 +118,32 @@ def test_prepare_is_idempotent(tmp_path: Path) -> None:
     Database(path).prepare()
     Database(path).prepare()
     assert Database(path).schema_revision() == head_revision()
+
+
+def test_app_backs_up_the_database_before_an_upgrade(tmp_path: Path) -> None:
+    home = Home(root=tmp_path / "ck").ensure()
+    make_v1_database(home.db_file)
+
+    for _ in range(2):  # the second start has nothing to upgrade
+        App.open(home).close()
+
+    (info,) = list_backups(home)
+    assert info.label == "before-upgrade"
+    copy = home.backups_dir / info.id / "cratekeeper.db"
+    with closing(sqlite3.connect(copy)) as conn:
+        version = conn.execute("SELECT version_num FROM alembic_version").fetchone()
+        assert version == ("879cb3821a06",)
+        assert conn.execute("SELECT title FROM tracks").fetchall() == [("T",)]
+
+
+def test_new_or_newer_database_needs_no_upgrade(tmp_path: Path) -> None:
+    db = Database(tmp_path / "new.db")
+    assert not db.needs_upgrade()
+    db.prepare()
+    assert not db.needs_upgrade()
+    with db.engine.begin() as conn:
+        conn.execute(text("UPDATE alembic_version SET version_num = 'from_future'"))
+    assert not db.needs_upgrade()
 
 
 def test_tables_without_version_are_refused(tmp_path: Path) -> None:

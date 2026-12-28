@@ -78,6 +78,14 @@ class Database:
             _stamp_head(self.engine)
             logger.info("Created database %s", self.path)
 
+    def needs_upgrade(self) -> bool:
+        """Return whether :meth:`prepare` would migrate existing data."""
+        if not _has_tables(self.path):
+            return False
+        scripts = ScriptDirectory.from_config(_alembic_config())
+        older = {s.revision for s in scripts.walk_revisions()} - {head_revision()}
+        return self.schema_revision() in older
+
     def schema_revision(self) -> str | None:
         """Return the migration revision stored in the database."""
         with self.engine.connect() as conn:
