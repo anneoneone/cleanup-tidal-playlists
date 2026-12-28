@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from tidalapi.exceptions import ObjectNotFound
 
+import cratekeeper.pipeline as pipeline
 import cratekeeper.player as player_module
 from cratekeeper.api.app import create_app
 from cratekeeper.app import App
@@ -404,3 +405,22 @@ def test_albums_api_lists_and_copies(tmp_path: Path, music: Path, card: Path) ->
     done = client.get(f"/api/jobs/{job.id}").json()
     assert (done["status"], done["result"]["copied"]) == ("succeeded", 1)
     assert client.get("/api/albums").json()["albums"][0]["tracks_on_player"] == 1
+
+
+def test_albums_api_refreshes_from_tidal(monkeypatch: pytest.MonkeyPatch) -> None:
+    core = App.open()
+    monkeypatch.setattr(core.auth, "session", lambda: object())
+    monkeypatch.setattr(core.auth, "persist", lambda: None)
+    monkeypatch.setattr(pipeline, "TidalClient", lambda session: FakeAlbums())
+    client = TestClient(create_app(core, 8765, extra_hosts={"testserver"}))
+    assert client.get("/api/albums").json()["albums"] == []
+
+    response = client.post("/api/albums/refresh", headers={"X-Cratekeeper": "1"})
+    assert response.status_code == 202
+    job = core.runner.get(response.json()["id"])
+    assert job is not None and job.wait(20)
+    done = client.get(f"/api/jobs/{job.id}").json()
+    assert (done["kind"], done["status"]) == ("albums", "succeeded")
+    assert (done["result"]["albums"], done["result"]["albums_created"]) == (1, 1)
+    album = client.get("/api/albums").json()["albums"][0]
+    assert (album["tracks_total"], album["tracks_with_file"]) == (2, 0)

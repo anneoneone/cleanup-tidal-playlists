@@ -1732,6 +1732,25 @@
         "summary": "Post Copy Albums"
       }
     },
+    "/api/albums/refresh": {
+      "post": {
+        "description": "Read the saved albums from Tidal. A sync downloads their files.",
+        "operationId": "post_refresh_albums_api_albums_refresh_post",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Post Refresh Albums"
+      }
+    },
     "/api/auth/tidal": {
       "get": {
         "operationId": "get_tidal_login_api_auth_tidal_get",

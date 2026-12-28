@@ -1,6 +1,18 @@
 import { useSearchParams } from "react-router";
-import { isRunning, useAlbums, useCopyAlbums, useCurrentJob } from "../api/queries";
-import type { AlbumOut, AlbumsOut, CopyJobResult } from "../api/types";
+import {
+  isRunning,
+  useAlbums,
+  useCopyAlbums,
+  useCurrentJob,
+  useRefreshAlbums,
+} from "../api/queries";
+import type {
+  AlbumOut,
+  AlbumsJobResult,
+  AlbumsOut,
+  CopyJobResult,
+  JobOut,
+} from "../api/types";
 import { Badge } from "../components/Badge";
 import { Button } from "../components/Button";
 import { cx } from "../components/cx";
@@ -14,6 +26,7 @@ import { formatCount, plural } from "../lib/format";
 export default function Artists() {
   const albums = useAlbums();
   const currentJob = useCurrentJob();
+  const refresh = useRefreshAlbums();
   const copy = useCopyAlbums();
   const [params, setParams] = useSearchParams();
   const query = params.get("q") ?? "";
@@ -29,6 +42,8 @@ export default function Artists() {
   const all = albums.data?.albums ?? [];
   const missing = all.reduce((sum, album) => sum + missingOnPlayer(album), 0);
   const problem = albums.data?.player_problem;
+  const running = isRunning(currentJob.data);
+  const showJob = { onSuccess: (job: JobOut) => update("job", job.id) };
 
   return (
     <>
@@ -36,19 +51,29 @@ export default function Artists() {
         title="Artists"
         description="The albums you saved on Tidal, by artist. They stay out of Rekordbox."
         actions={
-          <Button
-            variant="primary"
-            disabled={Boolean(problem) || missing === 0 || isRunning(currentJob.data)}
-            busy={copy.isPending}
-            onClick={() =>
-              copy.mutate(undefined, { onSuccess: (job) => update("job", job.id) })
-            }
-          >
-            Copy to Player
-          </Button>
+          <>
+            <Button
+              disabled={running}
+              busy={refresh.isPending}
+              onClick={() => refresh.mutate(undefined, showJob)}
+            >
+              Refresh from Tidal
+            </Button>
+            <Button
+              variant="primary"
+              disabled={Boolean(problem) || missing === 0 || running}
+              busy={copy.isPending}
+              onClick={() => copy.mutate(undefined, showJob)}
+            >
+              Copy to Player
+            </Button>
+          </>
         }
       />
       <div className="space-y-4">
+        {refresh.error && (
+          <StartJobError error={refresh.error} title="Could not refresh the albums" />
+        )}
         {copy.error && (
           <StartJobError error={copy.error} title="Could not copy the albums" />
         )}
@@ -56,12 +81,7 @@ export default function Artists() {
           <JobPanel key={jobId} jobId={jobId}>
             {(job) =>
               job.status === "succeeded" &&
-              job.result && (
-                <Notice tone="success">
-                  Copied {plural((job.result as unknown as CopyJobResult).copied, "file")}{" "}
-                  to the Player.
-                </Notice>
-              )
+              job.result && <Notice tone="success">{jobSummary(job)}</Notice>
             }
           </JobPanel>
         )}
@@ -75,7 +95,8 @@ export default function Artists() {
         )}
         {albums.data && all.length === 0 && (
           <EmptyState title="No albums yet">
-            Save an album on Tidal, then run a sync.
+            Load the albums you saved on Tidal with "Refresh from Tidal". A sync also
+            downloads them.
           </EmptyState>
         )}
         {albums.data && all.length > 0 && (
@@ -101,6 +122,15 @@ export default function Artists() {
       </div>
     </>
   );
+}
+
+function jobSummary(job: JobOut): string {
+  if (job.kind === "albums") {
+    const { albums, albums_created } = job.result as unknown as AlbumsJobResult;
+    return `${plural(albums, "album")} saved on Tidal, ${formatCount(albums_created)} new. A sync downloads missing files.`;
+  }
+  const { copied } = job.result as unknown as CopyJobResult;
+  return `Copied ${plural(copied, "file")} to the Player.`;
 }
 
 function missingOnPlayer(album: AlbumOut): number {

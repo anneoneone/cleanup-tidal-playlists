@@ -35,6 +35,7 @@ from ..pipeline import (
     apply,
     check_plan_open,
     load_plan,
+    refresh_saved_albums,
     restore,
     sync,
 )
@@ -180,6 +181,19 @@ def _router() -> APIRouter:  # noqa: C901 - one place lists every route
     @router.get("/albums", response_model=AlbumsOut)
     def get_albums(core: Core) -> AlbumsOut:
         return albums_out(core)
+
+    @router.post("/albums/refresh", response_model=JobOut, status_code=202)
+    def post_refresh_albums(core: Core) -> JobOut:
+        """Read the saved albums from Tidal.
+
+        A sync downloads their files.
+        """
+        return _start(
+            core,
+            "albums",
+            "Refresh albums from Tidal",
+            lambda ctx: refresh_saved_albums(core, ctx),
+        )
 
     @router.post("/albums/copy", response_model=JobOut, status_code=202)
     def post_copy_albums(core: Core) -> JobOut:

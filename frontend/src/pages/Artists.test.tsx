@@ -34,7 +34,7 @@ function json(body: unknown, status = 200) {
 function setup(albums: AlbumOut[], playerProblem: string | null = null) {
   const fetchMock = vi.fn((url: string, _init?: RequestInit) => {
     if (url === "/api/albums") return json({ albums, player_problem: playerProblem });
-    if (url === "/api/albums/copy") return json({ detail: "Sync is running" }, 409);
+    if (url.startsWith("/api/albums/")) return json({ detail: "Sync is running" }, 409);
     return json(null);
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -80,6 +80,16 @@ describe("Artists", () => {
     expect(await screen.findByText("Sync is running")).toBeInTheDocument();
     const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === "POST");
     expect(posts.map(([url]) => url)).toEqual(["/api/albums/copy"]);
+  });
+
+  it("refreshes from Tidal while there are no albums", async () => {
+    const user = userEvent.setup();
+    const fetchMock = setup([]);
+    expect(await screen.findByText("No albums yet")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Refresh from Tidal" }));
+    expect(await screen.findByText("Sync is running")).toBeInTheDocument();
+    const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === "POST");
+    expect(posts.map(([url]) => url)).toEqual(["/api/albums/refresh"]);
   });
 
   it("cannot copy without a Player or when nothing is missing", async () => {

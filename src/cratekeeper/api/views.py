@@ -40,6 +40,7 @@ from ..rekordbox.connection import RekordboxError, rekordbox_running
 from ..rekordbox.naming import NameRules, added_date
 from ..rekordbox.planner import is_vanished
 from ..sticks import scan
+from ..tidal.albums import AlbumRefreshStats
 from .schemas import (
     AlbumOut,
     AlbumsOut,
@@ -88,12 +89,12 @@ def job_out(job: Job) -> JobOut:
 
 
 def job_result(result: Any) -> Optional[dict[str, Any]]:
-    """Summarize what a job returned (sync, apply, restore or album copy)."""
+    """Summarize what a job returned (sync, apply, restore or an album job)."""
     if result is None:
         return None
     if isinstance(result, BackupInfo):
         return {"backup": result.id}
-    if isinstance(result, PlayerCopyStats):
+    if isinstance(result, (PlayerCopyStats, AlbumRefreshStats)):
         return asdict(result)
     data: dict[str, Any] = {"run_id": getattr(result, "run_id", None)}
     apply_result = getattr(result, "result", None)

@@ -41,6 +41,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/albums/refresh": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Post Refresh Albums
+     * @description Read the saved albums from Tidal. A sync downloads their files.
+     */
+    post: operations["post_refresh_albums_api_albums_refresh_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/auth/tidal": {
     parameters: {
       query?: never;
@@ -1075,6 +1095,26 @@ export interface operations {
     };
   };
   post_copy_albums_api_albums_copy_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["JobOut"];
+        };
+      };
+    };
+  };
+  post_refresh_albums_api_albums_refresh_post: {
     parameters: {
       query?: never;
       header?: never;

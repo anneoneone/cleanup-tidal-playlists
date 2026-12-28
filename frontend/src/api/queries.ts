@@ -197,6 +197,10 @@ export function useStartSync() {
   return useJobStarter((body: SyncIn) => api.post<JobOut>("/api/sync", body));
 }
 
+export function useRefreshAlbums() {
+  return useJobStarter((_: void) => api.post<JobOut>("/api/albums/refresh"));
+}
+
 export function useCopyAlbums() {
   return useJobStarter((_: void) => api.post<JobOut>("/api/albums/copy"));
 }

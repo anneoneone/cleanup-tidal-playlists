@@ -76,6 +76,10 @@ export interface ApplyJobResult {
 export interface RestoreJobResult {
   backup: string;
 }
+export interface AlbumsJobResult {
+  albums: number;
+  albums_created: number;
+}
 export interface CopyJobResult {
   copied: number;
   copied_bytes: number;

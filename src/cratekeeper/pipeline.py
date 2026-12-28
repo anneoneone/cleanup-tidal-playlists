@@ -24,7 +24,7 @@ from .rekordbox.applier import ApplyResult, apply_plan
 from .rekordbox.connection import RekordboxLocation, planning_copy, require_closed
 from .rekordbox.plan import DELETE_GROUP, Plan
 from .rekordbox.planner import Planner
-from .tidal.albums import refresh_albums
+from .tidal.albums import AlbumRefreshStats, refresh_albums
 from .tidal.client import TidalClient
 from .tidal.refresh import refresh_tidal
 
@@ -130,6 +130,14 @@ def sync(app: App, ctx: JobContext, options: SyncOptions) -> SyncOutcome:
         raise
     _finish(app, run_id, RunStatus.SUCCEEDED, summary, plan=plan)
     return SyncOutcome(run_id=run_id, plan=plan, summary=summary)
+
+
+def refresh_saved_albums(app: App, ctx: JobContext) -> AlbumRefreshStats:
+    """Read the saved albums from Tidal, without a sync (records no run)."""
+    ctx.step("Refresh albums")
+    stats = refresh_albums(app.db, TidalClient(app.auth.session()), ctx)
+    app.auth.persist()
+    return stats
 
 
 def build_plan(app: App, playlist: Optional[str] = None) -> Plan:
