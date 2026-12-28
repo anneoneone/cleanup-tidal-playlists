@@ -5,6 +5,7 @@ from sqlalchemy import select
 
 from cratekeeper.db import Database, Playlist, PlaylistTrack, Track
 from cratekeeper.db import repository as repo
+from cratekeeper.download.candidates import find_candidates
 from cratekeeper.music.paths import FolderMissingError
 from cratekeeper.music.refresh import refresh_music_folder
 
@@ -154,6 +155,83 @@ def test_file_of_removed_tidal_track_never_becomes_local(
             row.in_tidal = False  # removed from Tidal
     refresh_music_folder(db, music)
     assert rows_of(db, pid) == [("T", False, False)]
+
+
+def replace_with_reissue(db: Database, playlist_id: int) -> None:
+    """Tidal now lists the track under a new ID, with an ISRC in another case."""
+    with db.session() as s:
+        for row in repo.playlist_rows(s, playlist_id).values():
+            row.in_tidal = False
+        new = Track(
+            tidal_id="new", title="T", artist="A", isrc="i1", normalized_name="x"
+        )
+        s.add(new)
+        s.flush()
+        s.add(
+            PlaylistTrack(
+                playlist_id=playlist_id, track_id=new.id, in_tidal=True, position=0
+            )
+        )
+
+
+def test_file_moves_to_reissued_track_with_same_isrc(
+    db: Database, music: Path, make_mp3
+) -> None:
+    pid = add_tidal_playlist(
+        db, "P", [{"title": "T", "artist": "A", "isrc": "I1", "tidal_id": "old"}]
+    )
+    make_mp3(music / "Playlists" / "P" / "A - T.mp3")
+    refresh_music_folder(db, music)
+    replace_with_reissue(db, pid)
+
+    stats = refresh_music_folder(db, music)
+
+    assert stats.paths_moved_to_reissues == 1
+    with db.session() as s:
+        paths = {t.tidal_id: t.file_paths for t in s.scalars(select(Track))}
+        assert find_candidates(s, music) == []
+    assert paths == {"old": [], "new": ["Playlists/P/A - T.mp3"]}
+    assert refresh_music_folder(db, music).paths_moved_to_reissues == 0
+
+
+def test_reissued_track_keeps_file_in_folder_of_other_playlist(
+    db: Database, music: Path, make_mp3
+) -> None:
+    old_pid = add_tidal_playlist(
+        db, "Old", [{"title": "T", "artist": "A", "isrc": "I1", "tidal_id": "old"}]
+    )
+    make_mp3(music / "Playlists" / "Old" / "A - T.mp3")
+    refresh_music_folder(db, music)
+    with db.session() as s:
+        for row in repo.playlist_rows(s, old_pid).values():
+            row.in_tidal = False
+    add_tidal_playlist(
+        db, "New", [{"title": "T", "artist": "A", "isrc": "I1", "tidal_id": "new"}]
+    )
+
+    for _ in range(2):  # the scan links the file to the old row again each time
+        refresh_music_folder(db, music)
+        with db.session() as s:
+            assert find_candidates(s, music) == []
+
+
+def test_file_stays_when_two_live_tracks_share_the_isrc(
+    db: Database, music: Path, make_mp3
+) -> None:
+    old_pid = add_tidal_playlist(
+        db, "Old", [{"title": "T", "artist": "A", "isrc": "I1", "tidal_id": "old"}]
+    )
+    make_mp3(music / "Playlists" / "Old" / "A - T.mp3")
+    refresh_music_folder(db, music)
+    with db.session() as s:
+        for row in repo.playlist_rows(s, old_pid).values():
+            row.in_tidal = False
+    for name in ("One", "Two"):
+        add_tidal_playlist(
+            db, name, [{"title": "T", "artist": "A", "isrc": "I1", "tidal_id": name}]
+        )
+
+    assert refresh_music_folder(db, music).paths_moved_to_reissues == 0
 
 
 def test_v1_duplicate_local_row_is_released(

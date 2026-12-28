@@ -9,6 +9,7 @@ become Library tracks of the playlist. Nothing on disk is changed.
 from __future__ import annotations
 
 import logging
+from collections import defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -50,6 +51,7 @@ class MusicRefreshStats:
     library_tracks: int = 0
     library_tracks_gone: int = 0
     paths_dropped: int = 0
+    paths_moved_to_reissues: int = 0
     warnings: list[str] = field(default_factory=list)
 
 
@@ -97,6 +99,13 @@ def refresh_music_folder(
     if playlist_name is None:
         with db.session() as session:
             _clear_missing_folders(session, music_folder, stats)
+    with db.session() as session:
+        stats.paths_moved_to_reissues = _move_paths_to_reissued_tracks(session)
+    if stats.paths_moved_to_reissues:
+        logger.info(
+            "Moved %d file paths to re-issued Tidal tracks",
+            stats.paths_moved_to_reissues,
+        )
     logger.info(
         "Music folder: %d folders, %d files, %d linked to Tidal tracks, "
         "%d Library tracks",
@@ -106,6 +115,38 @@ def refresh_music_folder(
         stats.library_tracks,
     )
     return stats
+
+
+def _move_paths_to_reissued_tracks(session: Session) -> int:
+    """Give the files of replaced Tidal tracks to the new track with the same ISRC.
+
+    Tidal can replace a track with a new ID. Playlists then list the new row, but the
+    file stays on the old row, so the track looks missing: it would be downloaded again
+    and removed from Rekordbox. Returns the number of paths moved.
+    """
+    live_ids = set(
+        session.scalars(
+            select(PlaylistTrack.track_id).where(PlaylistTrack.in_tidal.is_(True))
+        )
+    )
+    by_isrc: dict[str, list[Track]] = defaultdict(list)
+    for track in session.scalars(select(Track).where(Track.tidal_id.is_not(None))):
+        if track.isrc:
+            by_isrc[track.isrc.upper()].append(track)
+
+    moved = 0
+    for tracks in by_isrc.values():
+        live = [t for t in tracks if t.id in live_ids]
+        if len(live) != 1:
+            continue  # nothing to move to, or no way to choose
+        for old in tracks:
+            if old.id in live_ids:
+                continue
+            for raw in list(old.file_paths or []):
+                repo.remove_file_path(old, raw)
+                repo.add_file_path(live[0], raw)
+                moved += 1
+    return moved
 
 
 def _assign_folders(
