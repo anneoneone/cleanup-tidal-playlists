@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
+from types import FrameType
 from typing import Any, Optional
 
 import click
@@ -155,7 +156,20 @@ def ui_command(
                 "Use --port to pick another one."
             )
     origins = ("http://localhost:5173", "http://127.0.0.1:5173") if dev else ()
-    server = uvicorn.Server(
+
+    def stop_job() -> None:
+        job = app.runner.current()
+        if job is not None and app.runner.cancel(job.id):
+            console.print(f"{job.label or job.kind}: stopping after the current item…")
+
+    class Server(uvicorn.Server):
+        def handle_exit(self, sig: int, frame: Optional[FrameType]) -> None:
+            # The open page follows the job, so uvicorn waits until the job ends.
+            # A thread, because a signal handler must not wait for the job's lock.
+            threading.Thread(target=stop_job).start()
+            super().handle_exit(sig, frame)
+
+    server = Server(
         uvicorn.Config(
             create_app(app, port, extra_origins=origins),
             host="127.0.0.1",
@@ -175,7 +189,7 @@ def ui_command(
         server.run()
     finally:
         if not app.runner.shutdown(timeout=0):
-            console.print("Waiting for the running job to finish…")
+            console.print("Waiting for the running job to finish… (Ctrl+C quits now)")
             app.runner.shutdown()
         app.close()
 

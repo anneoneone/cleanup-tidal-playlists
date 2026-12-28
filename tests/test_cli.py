@@ -1,12 +1,16 @@
+import signal
 from pathlib import Path
 from typing import Any
 
 import pytest
+import uvicorn
 from click.testing import CliRunner
 
+from cratekeeper.app import App
 from cratekeeper.cli.main import cli
 from cratekeeper.db import Database, Playlist
 from cratekeeper.home import Home
+from cratekeeper.jobs import JobContext, JobStatus
 
 
 @pytest.fixture
@@ -93,3 +97,27 @@ def test_ui_refuses_a_busy_port(configured: Path) -> None:
         result = CliRunner().invoke(cli, ["ui", "--port", str(port), "--no-browser"])
     assert result.exit_code == 1
     assert "already in use" in result.output
+
+
+def test_ctrl_c_stops_the_running_job(
+    configured: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The server waits for the job, because the open page follows it."""
+    core = App.open()
+    monkeypatch.setattr("cratekeeper.cli.main._open_app", lambda *args, **kw: core)
+
+    def download(ctx: JobContext) -> None:
+        ctx.abort_event.wait(10)
+        ctx.check_cancelled()
+
+    def serve_until_ctrl_c(server: uvicorn.Server) -> None:
+        job = core.runner.start("download", download, label="Download albums")
+        server.handle_exit(signal.SIGINT, None)
+        assert job.wait(5)
+        assert job.status is JobStatus.CANCELLED
+        assert server.should_exit
+
+    monkeypatch.setattr(uvicorn.Server, "run", serve_until_ctrl_c)
+    output = invoke("ui", "--port", "1", "--no-browser").output
+    assert "Download albums: stopping after the current item" in output
+    assert "Waiting for the running job" not in output
