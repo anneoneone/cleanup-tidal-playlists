@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - v1 file paths in NFD gave a file two owners; they are now stored in NFC
 - A new version changed the database at its first start without a Backup. It now
   takes a database Backup first
+- `cratekeeper migrate --force` deleted the current database without a Backup. It
+  now takes one first and prints its ID
 
 ## [2.0.0] - Cratekeeper
 

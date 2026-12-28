@@ -104,7 +104,8 @@ the deletion group), `--full` (fetch every Tidal playlist again), `--allow-shrin
   one.
 - A full Backup (Cratekeeper's database plus Rekordbox's `master.db`, `local.db`
   and `masterPlaylists6.xml`) is taken before every Apply; a database Backup before
-  every Refresh, and before a new version changes the database.
+  every Refresh, before a new version changes the database, and before
+  `migrate --force` replaces it.
 - If the Music folder or the Bandcamp folder is missing (drive unplugged), or the
   Music folder has no `Playlists` folder, Cratekeeper stops instead of treating the
   files as deleted.
