@@ -52,7 +52,9 @@ export interface paths {
     put?: never;
     /**
      * Post Refresh Albums
-     * @description Read the saved albums from Tidal. A sync downloads their files.
+     * @description Read the saved albums from Tidal.
+     *
+     *     A sync downloads their files.
      */
     post: operations["post_refresh_albums_api_albums_refresh_post"];
     delete?: never;

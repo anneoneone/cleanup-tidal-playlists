@@ -1734,7 +1734,7 @@
     },
     "/api/albums/refresh": {
       "post": {
-        "description": "Read the saved albums from Tidal. A sync downloads their files.",
+        "description": "Read the saved albums from Tidal.\n\nA sync downloads their files.",
         "operationId": "post_refresh_albums_api_albums_refresh_post",
         "responses": {
           "202": {
