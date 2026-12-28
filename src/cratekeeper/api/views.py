@@ -27,6 +27,7 @@ from ..db.models import (
     StickPlaylistTrack,
     Track,
 )
+from ..download.runner import DownloadStats
 from ..download.tidal_dl import downloader_available
 from ..jobs import Job
 from ..migrate import v1_db_path
@@ -94,7 +95,7 @@ def job_result(result: Any) -> Optional[dict[str, Any]]:
         return None
     if isinstance(result, BackupInfo):
         return {"backup": result.id}
-    if isinstance(result, (PlayerCopyStats, AlbumRefreshStats)):
+    if isinstance(result, (AlbumRefreshStats, DownloadStats, PlayerCopyStats)):
         return asdict(result)
     data: dict[str, Any] = {"run_id": getattr(result, "run_id", None)}
     apply_result = getattr(result, "result", None)
@@ -422,6 +423,12 @@ def albums_out(app: App) -> AlbumsOut:
             select(Album).order_by(func.lower(Album.artist), Album.year, Album.title)
         ):
             files = [track.file_path for track in album.tracks if track.file_path]
+            missing = [
+                track
+                for track in album.tracks
+                if not track.file_path
+                or not resolve_stored_path(track.file_path, music_folder).is_file()
+            ]
             on_player = 0
             if player is not None and problem is None:
                 on_player = sum(
@@ -436,12 +443,14 @@ def albums_out(app: App) -> AlbumsOut:
                     saved=album.in_tidal,
                     folder=album.folder,
                     tracks_total=album.num_tracks,
-                    tracks_with_file=sum(
-                        resolve_stored_path(path, music_folder).is_file()
-                        for path in files
-                    ),
+                    tracks_with_file=len(album.tracks) - len(missing),
                     tracks_unavailable=sum(
                         track.tidal_unavailable for track in album.tracks
+                    ),
+                    tracks_to_download=(
+                        sum(not track.tidal_unavailable for track in missing)
+                        if album.in_tidal
+                        else 0
                     ),
                     tracks_on_player=on_player,
                 )

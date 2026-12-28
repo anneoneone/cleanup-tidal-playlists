@@ -16,6 +16,7 @@ const album: AlbumOut = {
   tracks_total: 10,
   tracks_with_file: 10,
   tracks_unavailable: 0,
+  tracks_to_download: 0,
   tracks_on_player: 4,
 };
 const other: AlbumOut = {
@@ -90,6 +91,45 @@ describe("Artists", () => {
     expect(await screen.findByText("Sync is running")).toBeInTheDocument();
     const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === "POST");
     expect(posts.map(([url]) => url)).toEqual(["/api/albums/refresh"]);
+  });
+
+  it("downloads all albums, one artist or one album", async () => {
+    const user = userEvent.setup();
+    const missing = { ...album, tracks_with_file: 0, tracks_to_download: 10 };
+    const fetchMock = setup([
+      { ...missing, id: 3, title: "Amnesiac" },
+      missing,
+      { ...missing, id: 4, artist: "Miles Davis", title: "Kind of Blue" },
+      { ...album, id: 5, artist: "Moondog", title: "Moondog" },
+    ]);
+    for (const name of [
+      "Download all",
+      "Download all albums by Radiohead",
+      "Download Kid A",
+    ]) {
+      const button = await screen.findByRole("button", { name });
+      await vi.waitFor(() => expect(button).toBeEnabled());
+      await user.click(button);
+      expect(await screen.findByText("Sync is running")).toBeInTheDocument();
+    }
+    const bodies = fetchMock.mock.calls
+      .filter(([url]) => url === "/api/albums/download")
+      .map(([, init]) => init?.body);
+    expect(bodies).toEqual([
+      '{"album_ids":[3,1,4]}',
+      '{"album_ids":[3,1]}',
+      '{"album_ids":[1]}',
+    ]);
+    // Nothing is missing here, so there is nothing to download.
+    expect(
+      screen.queryByRole("button", { name: /Download.*Moondog/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("cannot download when every file is there", async () => {
+    setup([album]);
+    expect(await screen.findByText("Kid A")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download all" })).toBeDisabled();
   });
 
   it("cannot copy without a Player or when nothing is missing", async () => {

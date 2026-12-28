@@ -28,6 +28,10 @@
             "title": "Tracks On Player",
             "type": "integer"
           },
+          "tracks_to_download": {
+            "title": "Tracks To Download",
+            "type": "integer"
+          },
           "tracks_total": {
             "title": "Tracks Total",
             "type": "integer"
@@ -61,9 +65,28 @@
           "tracks_total",
           "tracks_with_file",
           "tracks_unavailable",
+          "tracks_to_download",
           "tracks_on_player"
         ],
         "title": "AlbumOut",
+        "type": "object"
+      },
+      "AlbumsDownloadIn": {
+        "description": "Which albums to download.",
+        "properties": {
+          "album_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 1,
+            "title": "Album Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "album_ids"
+        ],
+        "title": "AlbumsDownloadIn",
         "type": "object"
       },
       "AlbumsOut": {
@@ -1730,6 +1753,45 @@
           }
         },
         "summary": "Post Copy Albums"
+      }
+    },
+    "/api/albums/download": {
+      "post": {
+        "description": "Download the missing files of these albums.",
+        "operationId": "post_download_albums_api_albums_download_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlbumsDownloadIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Download Albums"
       }
     },
     "/api/albums/refresh": {

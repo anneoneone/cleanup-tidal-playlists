@@ -41,6 +41,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/albums/download": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Post Download Albums
+     * @description Download the missing files of these albums.
+     */
+    post: operations["post_download_albums_api_albums_download_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/albums/refresh": {
     parameters: {
       query?: never;
@@ -452,6 +472,8 @@ export interface components {
       title: string;
       /** Tracks On Player */
       tracks_on_player: number;
+      /** Tracks To Download */
+      tracks_to_download: number;
       /** Tracks Total */
       tracks_total: number;
       /** Tracks Unavailable */
@@ -460,6 +482,14 @@ export interface components {
       tracks_with_file: number;
       /** Year */
       year?: number | null;
+    };
+    /**
+     * AlbumsDownloadIn
+     * @description Which albums to download.
+     */
+    AlbumsDownloadIn: {
+      /** Album Ids */
+      album_ids: number[];
     };
     /**
      * AlbumsOut
@@ -1112,6 +1142,39 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["JobOut"];
+        };
+      };
+    };
+  };
+  post_download_albums_api_albums_download_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AlbumsDownloadIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["JobOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };

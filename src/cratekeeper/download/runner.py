@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import shutil
 import subprocess  # noqa: S404 - runs ffmpeg with a fixed argument list
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -63,20 +63,22 @@ def run_downloads(
     ctx: Optional[JobContext] = None,
     playlist_name: Optional[str] = None,
     *,
+    album_ids: Optional[Collection[int]] = None,
     check_installed: bool = True,
 ) -> DownloadStats:
     """Download every Tidal track that has no file yet.
 
-    Album tracks follow after the Playlists, unless only one Playlist is wanted.
+    Album tracks follow after the Playlists, unless only one Playlist is wanted. With
+    ``album_ids``, only the tracks of these albums are downloaded.
     """
     stats = DownloadStats()
     with db.session() as session:
         require_music_folder(music_folder, repo.stores_music_files(session))
-        candidates: list[Union[DownloadCandidate, AlbumCandidate]] = [
-            *find_candidates(session, music_folder, playlist_name)
-        ]
+        candidates: list[Union[DownloadCandidate, AlbumCandidate]] = []
+        if album_ids is None:
+            candidates += find_candidates(session, music_folder, playlist_name)
         if playlist_name is None:
-            candidates += find_album_candidates(session, music_folder)
+            candidates += find_album_candidates(session, music_folder, album_ids)
     stats.candidates = len(candidates)
     if not candidates:
         return stats

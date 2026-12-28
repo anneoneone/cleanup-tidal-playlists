@@ -62,7 +62,8 @@ rename on Tidal (e.g. a new status emoji) keeps its files.
 `tracks` and `playlists`, so an album can't show up as a playlist or in the Plan. A
 track that is in a playlist and on an album therefore has two files. `albums.folder`
 is fixed when the album is first seen, like a playlist's sub-folder. "Refresh from
-Tidal" on the Artists page runs only the album refresh, and records no run.
+Tidal" and "Download" on the Artists page run only the album part of these two steps,
+and record no run.
 
 Migrations live in `db/migrations` and run when Cratekeeper starts.
 

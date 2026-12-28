@@ -170,6 +170,7 @@ class AlbumOut(BaseModel):
     tracks_total: int
     tracks_with_file: int
     tracks_unavailable: int
+    tracks_to_download: int  # no file yet, and Tidal has the track
     tracks_on_player: int
 
 
@@ -178,6 +179,12 @@ class AlbumsOut(BaseModel):
 
     albums: list[AlbumOut]
     player_problem: Optional[str] = None
+
+
+class AlbumsDownloadIn(BaseModel):
+    """Which albums to download."""
+
+    album_ids: list[int] = Field(min_length=1)
 
 
 class ImportedTrackOut(BaseModel):

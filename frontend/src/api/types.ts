@@ -80,6 +80,13 @@ export interface AlbumsJobResult {
   albums: number;
   albums_created: number;
 }
+export interface DownloadJobResult {
+  /** Why nothing was downloaded, e.g. no downloader installed. */
+  skipped: string | null;
+  downloaded: number;
+  failed: number;
+  unavailable: number;
+}
 export interface CopyJobResult {
   copied: number;
   copied_bytes: number;

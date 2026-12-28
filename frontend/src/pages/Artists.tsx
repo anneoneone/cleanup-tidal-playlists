@@ -4,6 +4,7 @@ import {
   useAlbums,
   useCopyAlbums,
   useCurrentJob,
+  useDownloadAlbums,
   useRefreshAlbums,
 } from "../api/queries";
 import type {
@@ -11,6 +12,7 @@ import type {
   AlbumsJobResult,
   AlbumsOut,
   CopyJobResult,
+  DownloadJobResult,
   JobOut,
 } from "../api/types";
 import { Badge } from "../components/Badge";
@@ -27,6 +29,7 @@ export default function Artists() {
   const albums = useAlbums();
   const currentJob = useCurrentJob();
   const refresh = useRefreshAlbums();
+  const download = useDownloadAlbums();
   const copy = useCopyAlbums();
   const [params, setParams] = useSearchParams();
   const query = params.get("q") ?? "";
@@ -43,7 +46,18 @@ export default function Artists() {
   const missing = all.reduce((sum, album) => sum + missingOnPlayer(album), 0);
   const problem = albums.data?.player_problem;
   const running = isRunning(currentJob.data);
-  const showJob = { onSuccess: (job: JobOut) => update("job", job.id) };
+  const showJob = {
+    onSuccess: (job: JobOut) => {
+      update("job", job.id);
+      window.scrollTo(0, 0); // the job shows above the table
+    },
+  };
+  const downloadsLocked = running || download.isPending;
+  const startDownload = (chosen: AlbumOut[]) =>
+    download.mutate(
+      chosen.filter(canDownload).map((album) => album.id),
+      showJob,
+    );
 
   return (
     <>
@@ -60,6 +74,12 @@ export default function Artists() {
               Refresh from Tidal
             </Button>
             <Button
+              disabled={downloadsLocked || !all.some(canDownload)}
+              onClick={() => startDownload(all)}
+            >
+              Download all
+            </Button>
+            <Button
               variant="primary"
               disabled={Boolean(problem) || missing === 0 || running}
               busy={copy.isPending}
@@ -74,15 +94,15 @@ export default function Artists() {
         {refresh.error && (
           <StartJobError error={refresh.error} title="Could not refresh the albums" />
         )}
+        {download.error && (
+          <StartJobError error={download.error} title="Could not download the albums" />
+        )}
         {copy.error && (
           <StartJobError error={copy.error} title="Could not copy the albums" />
         )}
         {jobId && (
           <JobPanel key={jobId} jobId={jobId}>
-            {(job) =>
-              job.status === "succeeded" &&
-              job.result && <Notice tone="success">{jobSummary(job)}</Notice>
-            }
+            {(job) => job.status === "succeeded" && job.result && <JobNotice job={job} />}
           </JobPanel>
         )}
         {albums.isPending && <Loading />}
@@ -95,8 +115,8 @@ export default function Artists() {
         )}
         {albums.data && all.length === 0 && (
           <EmptyState title="No albums yet">
-            Load the albums you saved on Tidal with "Refresh from Tidal". A sync also
-            downloads them.
+            Load the albums you saved on Tidal with "Refresh from Tidal", then download
+            them. A sync does both.
           </EmptyState>
         )}
         {albums.data && all.length > 0 && (
@@ -116,7 +136,12 @@ export default function Artists() {
             <p className="text-xs text-muted">
               {problem ?? `${plural(missing, "file")} not on the Player yet.`}
             </p>
-            <AlbumTable data={albums.data} query={query} />
+            <AlbumTable
+              data={albums.data}
+              query={query}
+              downloadsLocked={downloadsLocked}
+              onDownload={startDownload}
+            />
           </>
         )}
       </div>
@@ -124,20 +149,75 @@ export default function Artists() {
   );
 }
 
-function jobSummary(job: JobOut): string {
+function JobNotice({ job }: { job: JobOut }) {
   if (job.kind === "albums") {
     const { albums, albums_created } = job.result as unknown as AlbumsJobResult;
-    return `${plural(albums, "album")} saved on Tidal, ${formatCount(albums_created)} new. A sync downloads missing files.`;
+    return (
+      <Notice tone="success">
+        {plural(albums, "album")} saved on Tidal, {formatCount(albums_created)} new.
+      </Notice>
+    );
+  }
+  if (job.kind === "download") {
+    const result = job.result as unknown as DownloadJobResult;
+    if (result.skipped) return <Notice tone="warning">{result.skipped}</Notice>;
+    return (
+      <Notice tone={result.failed > 0 ? "warning" : "success"}>
+        Downloaded {plural(result.downloaded, "file")}.
+        {result.failed > 0 && ` ${formatCount(result.failed)} failed, see the log.`}
+        {result.unavailable > 0 &&
+          ` ${formatCount(result.unavailable)} not available on Tidal.`}
+      </Notice>
+    );
   }
   const { copied } = job.result as unknown as CopyJobResult;
-  return `Copied ${plural(copied, "file")} to the Player.`;
+  return <Notice tone="success">Copied {plural(copied, "file")} to the Player.</Notice>;
+}
+
+function canDownload(album: AlbumOut): boolean {
+  return album.tracks_to_download > 0;
 }
 
 function missingOnPlayer(album: AlbumOut): number {
   return album.saved ? Math.max(0, album.tracks_with_file - album.tracks_on_player) : 0;
 }
 
-function AlbumTable({ data, query }: { data: AlbumsOut; query: string }) {
+function DownloadButton({
+  name,
+  albums,
+  disabled,
+  onDownload,
+}: {
+  name: string;
+  albums: AlbumOut[];
+  disabled: boolean;
+  onDownload: (albums: AlbumOut[]) => void;
+}) {
+  if (!albums.some(canDownload)) return null;
+  return (
+    <Button
+      size="sm"
+      className="ml-auto"
+      disabled={disabled}
+      aria-label={`Download ${name}`}
+      onClick={() => onDownload(albums)}
+    >
+      Download
+    </Button>
+  );
+}
+
+function AlbumTable({
+  data,
+  query,
+  downloadsLocked,
+  onDownload,
+}: {
+  data: AlbumsOut;
+  query: string;
+  downloadsLocked: boolean;
+  onDownload: (albums: AlbumOut[]) => void;
+}) {
   const needle = query.trim().toLowerCase();
   const byArtist = new Map<string, AlbumOut[]>();
   for (const album of data.albums) {
@@ -167,19 +247,26 @@ function AlbumTable({ data, query }: { data: AlbumsOut; query: string }) {
         {[...byArtist].map(([artist, albums]) => (
           <tbody key={artist} className="border-b border-line last:border-b-0">
             <tr className="bg-surface-2">
-              <th
-                scope="rowgroup"
-                colSpan={4}
-                className="px-3 py-2 text-left font-semibold"
-              >
-                {artist}
+              <th scope="rowgroup" className="px-3 py-2 text-left font-semibold">
+                <div className="flex min-h-8 items-center gap-2">
+                  <span className="break-words">{artist}</span>
+                  <DownloadButton
+                    name={`all albums by ${artist}`}
+                    albums={albums}
+                    disabled={downloadsLocked}
+                    onDownload={onDownload}
+                  />
+                </div>
               </th>
+              <td colSpan={3} />
             </tr>
             {albums.map((album) => (
               <AlbumRow
                 key={album.id}
                 album={album}
                 playerConnected={!data.player_problem}
+                downloadsLocked={downloadsLocked}
+                onDownload={onDownload}
               />
             ))}
           </tbody>
@@ -192,21 +279,31 @@ function AlbumTable({ data, query }: { data: AlbumsOut; query: string }) {
 function AlbumRow({
   album,
   playerConnected,
+  downloadsLocked,
+  onDownload,
 }: {
   album: AlbumOut;
   playerConnected: boolean;
+  downloadsLocked: boolean;
+  onDownload: (albums: AlbumOut[]) => void;
 }) {
   const total = formatCount(album.tracks_total);
   const incomplete = album.tracks_with_file < album.tracks_total;
   return (
     <tr>
       <td className="min-w-56 px-3 py-2.5" title={album.folder}>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-h-8 flex-wrap items-center gap-2">
           <span className="break-words">{album.title}</span>
           {!album.saved && <Badge tone="amber">no longer saved on Tidal</Badge>}
           {album.tracks_unavailable > 0 && (
             <Badge>{formatCount(album.tracks_unavailable)} not available on Tidal</Badge>
           )}
+          <DownloadButton
+            name={album.title}
+            albums={[album]}
+            disabled={downloadsLocked}
+            onDownload={onDownload}
+          />
         </div>
       </td>
       <td className="tabular px-3 py-2.5 text-right text-muted">{album.year ?? "–"}</td>

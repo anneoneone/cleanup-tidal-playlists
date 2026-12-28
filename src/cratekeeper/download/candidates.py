@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -105,8 +106,10 @@ def find_candidates(
     return result
 
 
-def find_album_candidates(session: Session, music_folder: Path) -> list[AlbumCandidate]:
-    """Return tracks of saved albums that have no file.
+def find_album_candidates(
+    session: Session, music_folder: Path, album_ids: Optional[Collection[int]] = None
+) -> list[AlbumCandidate]:
+    """Return tracks of saved albums (all, or only ``album_ids``) that have no file.
 
     A file that is already in the album folder is recorded instead, so restoring an
     older Backup does not download it again.
@@ -116,6 +119,8 @@ def find_album_candidates(session: Session, music_folder: Path) -> list[AlbumCan
         .where(Album.in_tidal.is_(True))
         .order_by(Album.artist, Album.year, Album.title)
     )
+    if album_ids is not None:
+        stmt = stmt.where(Album.id.in_(album_ids))
     result: list[AlbumCandidate] = []
     for album in session.scalars(stmt):
         several_volumes = any(track.volume_number > 1 for track in album.tracks)

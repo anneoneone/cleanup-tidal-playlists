@@ -9,11 +9,19 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from tidalapi.exceptions import ObjectNotFound
 
+import cratekeeper.download.runner as runner_module
 import cratekeeper.pipeline as pipeline
 import cratekeeper.player as player_module
 from cratekeeper.api.app import create_app
 from cratekeeper.app import App
-from cratekeeper.db import Album, AlbumTrack, Database, Playlist, Track
+from cratekeeper.db import (
+    Album,
+    AlbumTrack,
+    Database,
+    Playlist,
+    PlaylistTrack,
+    Track,
+)
 from cratekeeper.download.runner import DownloadStats, run_downloads
 from cratekeeper.download.tidal_dl import TrackUnavailableError
 from cratekeeper.jobs import Job, JobCancelled, JobContext
@@ -396,7 +404,7 @@ def test_albums_api_lists_and_copies(tmp_path: Path, music: Path, card: Path) ->
         True,
     )
     counts = [k for k in album if k.startswith("tracks_")]
-    assert [album[k] for k in counts] == [2, 1, 1, 0]
+    assert [album[k] for k in counts] == [2, 1, 1, 0, 0]
 
     response = client.post("/api/albums/copy", headers={"X-Cratekeeper": "1"})
     assert response.status_code == 202
@@ -424,3 +432,54 @@ def test_albums_api_refreshes_from_tidal(monkeypatch: pytest.MonkeyPatch) -> Non
     assert (done["result"]["albums"], done["result"]["albums_created"]) == (1, 1)
     album = client.get("/api/albums").json()["albums"][0]
     assert (album["tracks_total"], album["tracks_with_file"]) == (2, 0)
+
+
+def test_albums_api_downloads_only_the_chosen_albums(
+    music: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    core = App.open()
+    core.settings.music_folder = music
+    source = FakeAlbums()
+    source.albums = [LP, replace(LP, id="2", title="Amnesiac")]
+    source.tracks["2"] = [song(3, "Three"), song(4, "Four")]
+    refresh_albums(core.db, source)
+    with core.db.session() as s:  # a Playlist track without a file stays out
+        playlist = Playlist(name="House", tidal_id="p")
+        track = Track(title="Song", artist="X", normalized_name="x", tidal_id="99")
+        s.add(PlaylistTrack(playlist=playlist, track=track, in_tidal=True))
+    fake = FakeDownloader(gone="14")
+    monkeypatch.setattr(core.auth, "session", lambda: object())
+    monkeypatch.setattr(core.auth, "persist", lambda: None)
+    monkeypatch.setattr(pipeline, "TidalDownloader", lambda *args: fake)
+    monkeypatch.setattr(runner_module, "downloader_available", lambda: True)
+    client = TestClient(create_app(core, 8765, extra_hosts={"testserver"}))
+
+    def to_download() -> dict[str, int]:
+        albums = client.get("/api/albums").json()["albums"]
+        return {a["title"]: a["tracks_to_download"] for a in albums}
+
+    assert to_download() == {"Amnesiac": 2, "Kid A: Live?": 2}
+    chosen = next(
+        a["id"]
+        for a in client.get("/api/albums").json()["albums"]
+        if a["title"] == "Amnesiac"
+    )
+    headers = {"X-Cratekeeper": "1"}
+    url = "/api/albums/download"
+    assert client.post(url, json={"album_ids": []}, headers=headers).status_code == 422
+    response = client.post(url, json={"album_ids": [chosen]}, headers=headers)
+    assert response.status_code == 202
+    job = core.runner.get(response.json()["id"])
+    assert job is not None and job.wait(20)
+
+    done = client.get(f"/api/jobs/{job.id}").json()
+    assert (done["kind"], done["status"]) == ("download", "succeeded")
+    assert (done["result"]["downloaded"], done["result"]["unavailable"]) == (1, 1)
+    assert fake.calls == ["13", "14"]
+    assert files(music) == ["Artists/AC-DC/Amnesiac/03 - Three.mp3"]
+    assert to_download() == {"Amnesiac": 0, "Kid A: Live?": 2}
+
+    source.albums = [LP]
+    refresh_albums(core.db, source)
+    (music / "Artists" / "AC-DC" / "Amnesiac" / "03 - Three.mp3").unlink()
+    assert to_download()["Amnesiac"] == 0  # no longer saved on Tidal

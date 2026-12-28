@@ -7,6 +7,7 @@ History screen can show what happened and the Plan can be applied later.
 from __future__ import annotations
 
 import logging
+from collections.abc import Collection
 from dataclasses import asdict, dataclass
 from typing import Any, Optional
 
@@ -15,7 +16,7 @@ from .backups import BackupInfo, create_backup, restore_backup
 from .bandcamp.refresh import refresh_bandcamp
 from .db import repository as repo
 from .db.models import RunKind, RunStatus
-from .download.runner import run_downloads
+from .download.runner import DownloadStats, run_downloads
 from .download.tidal_dl import TidalDownloader
 from .jobs import JobCancelled, JobContext
 from .music.refresh import refresh_music_folder
@@ -140,6 +141,14 @@ def refresh_saved_albums(app: App, ctx: JobContext) -> AlbumRefreshStats:
     return stats
 
 
+def download_albums(
+    app: App, ctx: JobContext, album_ids: Collection[int]
+) -> DownloadStats:
+    """Download the missing files of some albums, without a sync (records no run)."""
+    ctx.step("Download")
+    return _download(app, ctx, album_ids=album_ids)
+
+
 def build_plan(app: App, playlist: Optional[str] = None) -> Plan:
     """Build a Plan from the current database and library (writes nothing)."""
     location = app.rekordbox()
@@ -259,7 +268,12 @@ def restore(app: App, ctx: JobContext, backup_id: str) -> BackupInfo:
     return info
 
 
-def _download(app: App, ctx: JobContext, playlist: Optional[str]) -> Any:
+def _download(
+    app: App,
+    ctx: JobContext,
+    playlist: Optional[str] = None,
+    album_ids: Optional[Collection[int]] = None,
+) -> DownloadStats:
     settings = app.settings
 
     def make_downloader() -> TidalDownloader:
@@ -278,6 +292,7 @@ def _download(app: App, ctx: JobContext, playlist: Optional[str]) -> Any:
         make_downloader,
         ctx,
         playlist,
+        album_ids=album_ids,
     )
     app.auth.persist()
     return stats

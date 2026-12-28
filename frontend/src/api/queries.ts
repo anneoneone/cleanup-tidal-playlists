@@ -201,6 +201,12 @@ export function useRefreshAlbums() {
   return useJobStarter((_: void) => api.post<JobOut>("/api/albums/refresh"));
 }
 
+export function useDownloadAlbums() {
+  return useJobStarter((albumIds: number[]) =>
+    api.post<JobOut>("/api/albums/download", { album_ids: albumIds }),
+  );
+}
+
 export function useCopyAlbums() {
   return useJobStarter((_: void) => api.post<JobOut>("/api/albums/copy"));
 }
