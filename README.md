@@ -6,15 +6,19 @@ tracks, and shows you a **Plan** of every change it would make to Rekordbox. You
 review the Plan per playlist and **Apply** what you want. A **Backup** is taken
 before every Apply.
 
+It also keeps the albums you save on Tidal, by artist, and can copy them to a music
+player with Rockbox. Albums never go to Rekordbox.
+
 Cratekeeper is v2 of `tidal-cleanup`. The words used here are defined in
 [CONTEXT.md](CONTEXT.md).
 
 ## What it does
 
-1. **Refresh** – reads your Tidal playlists, your Bandcamp folder and your Music
-   folder into its own database. Rekordbox is not touched.
-2. **Download** – fetches Tidal tracks that have no file yet (needs `tidal-dl-ng`
-   and `ffmpeg`).
+1. **Refresh** – reads your Tidal playlists, your saved Tidal albums, your Bandcamp
+   folder and your Music folder into its own database. Rekordbox is not touched.
+2. **Download** – fetches Tidal tracks and album tracks that have no file yet (needs
+   `tidal-dl-ng` and `ffmpeg`). If a player script is set and the player is
+   connected, the script then copies the playlists to the player.
 3. **Plan** – compares what each playlist should look like in Rekordbox with what
    is there: create, rename or move playlists, import, add or remove tracks, set
    the genre. Nothing is written.
@@ -79,6 +83,10 @@ cratekeeper ui
   playlist and Apply.
 - **Playlists** – every playlist with its Sources, Folder placement and track
   counts; drill down to see each track in Tidal, Bandcamp, on disk and in Rekordbox.
+- **Artists** – the albums you saved on Tidal, by artist, with files on disk and on
+  the player. "Refresh from Tidal" loads the list without a full sync. "Download"
+  gets the missing files of all albums, one artist or one album. "Copy to Player"
+  copies what the player does not have yet.
 - **Settings** – folders and options, the Playlist tag mapping, Tidal login.
 - **History** and **Backups** – past runs with their Plans, and one-click restore.
 
@@ -110,7 +118,10 @@ the deletion group), `--full` (fetch every Tidal playlist again), `--allow-shrin
   Music folder has no `Playlists` folder, Cratekeeper stops instead of treating the
   files as deleted.
 - Deleting Rekordbox playlists is its own group in the Plan and is off by default.
-- Cratekeeper never deletes or renames your audio files.
+- Cratekeeper never deletes or renames your audio files. An album you no longer save
+  on Tidal keeps its files, on disk and on the player.
+- Copying albums only adds files in `Music/Artists` on the player. It never replaces
+  or deletes a file there.
 
 ## Settings
 
@@ -120,10 +131,12 @@ folder.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `music_folder` | `~/Music/Tidal/mp3` | Folder that holds `Playlists/` (one sub-folder per playlist), not `Playlists/` itself |
+| `music_folder` | `~/Music/Tidal/mp3` | Folder that holds `Playlists/` (one sub-folder per playlist), not `Playlists/` itself. Albums go into `Artists/<artist>/<album>/` next to it |
 | `bandcamp_folder` | – | Folder with one sub-folder per Bandcamp playlist |
 | `rekordbox_db` | auto | Rekordbox `master.db` |
 | `tag_mapping` | built-in | Playlist tag mapping file (emoji → tag, folders) |
+| `player_folder` | – | Drive of a music player with Rockbox, e.g. `/Volumes/PLAYER` |
+| `player_sync_script` | – | Your script that copies the playlists to the player. Every sync of all playlists runs it with `--apply` when the player is connected |
 | `target_format` | `mp3` | Format downloads are converted to |
 | `ffmpeg_quality` | `2` | ffmpeg `-q:a` for MP3 (0 = best) |
 | `download_quality` | `LOSSLESS` | Tidal quality for downloads |

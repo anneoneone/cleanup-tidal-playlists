@@ -14,6 +14,7 @@ import { type ThemePreference, useTheme } from "../lib/theme";
 import { cx } from "./cx";
 import {
   ArchiveIcon,
+  DiscIcon,
   HistoryIcon,
   HomeIcon,
   ListIcon,
@@ -37,6 +38,7 @@ const NAV: NavItem[] = [
   { to: "/", label: "Dashboard", icon: HomeIcon, end: true },
   { to: "/sync", label: "Sync", icon: SyncIcon },
   { to: "/playlists", label: "Playlists", icon: ListIcon },
+  { to: "/artists", label: "Artists", icon: DiscIcon },
   { to: "/history", label: "History", icon: HistoryIcon },
   { to: "/backups", label: "Backups", icon: ArchiveIcon },
   { to: "/settings", label: "Settings", icon: SettingsIcon },

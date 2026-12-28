@@ -21,9 +21,11 @@ import { GroupResultList } from "../plans/PlanReview";
 
 const SECTION_TITLES: Record<string, string> = {
   tidal: "Refresh Tidal",
+  albums: "Refresh albums",
   bandcamp: "Refresh Bandcamp",
   music: "Refresh Music folder",
   download: "Download",
+  player: "Player",
 };
 
 export default function RunDetail() {

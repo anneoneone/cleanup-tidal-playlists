@@ -1,6 +1,122 @@
 {
   "components": {
     "schemas": {
+      "AlbumOut": {
+        "description": "A saved album on the Artists page.\n\nFiles are checked on disk and on the Player.",
+        "properties": {
+          "artist": {
+            "title": "Artist",
+            "type": "string"
+          },
+          "folder": {
+            "title": "Folder",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "saved": {
+            "title": "Saved",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "tracks_on_player": {
+            "title": "Tracks On Player",
+            "type": "integer"
+          },
+          "tracks_to_download": {
+            "title": "Tracks To Download",
+            "type": "integer"
+          },
+          "tracks_total": {
+            "title": "Tracks Total",
+            "type": "integer"
+          },
+          "tracks_unavailable": {
+            "title": "Tracks Unavailable",
+            "type": "integer"
+          },
+          "tracks_with_file": {
+            "title": "Tracks With File",
+            "type": "integer"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "artist",
+          "saved",
+          "folder",
+          "tracks_total",
+          "tracks_with_file",
+          "tracks_unavailable",
+          "tracks_to_download",
+          "tracks_on_player"
+        ],
+        "title": "AlbumOut",
+        "type": "object"
+      },
+      "AlbumsDownloadIn": {
+        "description": "Which albums to download.",
+        "properties": {
+          "album_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 1,
+            "title": "Album Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "album_ids"
+        ],
+        "title": "AlbumsDownloadIn",
+        "type": "object"
+      },
+      "AlbumsOut": {
+        "description": "All albums, and why nothing can be copied to the Player (if so).",
+        "properties": {
+          "albums": {
+            "items": {
+              "$ref": "#/components/schemas/AlbumOut"
+            },
+            "title": "Albums",
+            "type": "array"
+          },
+          "player_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Problem"
+          }
+        },
+        "required": [
+          "albums"
+        ],
+        "title": "AlbumsOut",
+        "type": "object"
+      },
       "ApplyIn": {
         "description": "Which Plan groups to apply.",
         "properties": {
@@ -427,7 +543,9 @@
               "music_folder",
               "bandcamp_folder",
               "rekordbox_db",
-              "tag_mapping"
+              "tag_mapping",
+              "player_folder",
+              "player_sync_script"
             ],
             "title": "Field",
             "type": "string"
@@ -1600,6 +1718,101 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/albums": {
+      "get": {
+        "operationId": "get_albums_api_albums_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Albums"
+      }
+    },
+    "/api/albums/copy": {
+      "post": {
+        "description": "Copy the files of saved albums that the Player does not have yet.",
+        "operationId": "post_copy_albums_api_albums_copy_post",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Post Copy Albums"
+      }
+    },
+    "/api/albums/download": {
+      "post": {
+        "description": "Download the missing files of these albums.",
+        "operationId": "post_download_albums_api_albums_download_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlbumsDownloadIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Download Albums"
+      }
+    },
+    "/api/albums/refresh": {
+      "post": {
+        "description": "Read the saved albums from Tidal.\n\nA sync downloads their files.",
+        "operationId": "post_refresh_albums_api_albums_refresh_post",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Post Refresh Albums"
+      }
+    },
     "/api/auth/tidal": {
       "get": {
         "operationId": "get_tidal_login_api_auth_tidal_get",

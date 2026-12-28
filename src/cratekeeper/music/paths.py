@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import os
+import re
 import unicodedata
 from pathlib import Path
 from typing import Iterable, Optional, Union
 
 PLAYLISTS_DIR = "Playlists"
+ARTISTS_DIR = "Artists"
 AUDIO_EXTENSIONS = (".mp3", ".flac", ".wav", ".aac", ".m4a", ".mp4", ".aiff", ".aif")
+
+_FAT_UNSAFE = re.compile(r'[\x00-\x1f\x7f<>:"/\\|?*]')
 
 
 class FolderMissingError(RuntimeError):
@@ -75,6 +79,13 @@ def require_music_folder(music_folder: Path, expect_files: bool = True) -> Path:
 def nfc(value: str) -> str:
     """Return ``value`` in NFC form (macOS file names come back as NFD)."""
     return unicodedata.normalize("NFC", value)
+
+
+def safe_name(value: str, max_bytes: int) -> str:
+    """Return ``value`` as a file or folder name that also works on a FAT32 card."""
+    cleaned = _FAT_UNSAFE.sub("-", nfc(value)).strip(" .")
+    cut = cleaned.encode()[:max_bytes].decode(errors="ignore")
+    return cut.strip(" .") or "Unknown"
 
 
 def file_key(path: Union[str, Path]) -> str:

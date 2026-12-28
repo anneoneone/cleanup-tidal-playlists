@@ -9,6 +9,8 @@ export type JobOut = Schemas["JobOut"];
 export type JobStatus = JobOut["status"];
 export type PlaylistOut = Schemas["PlaylistOut"];
 export type PlaylistDetailOut = Schemas["PlaylistDetailOut"];
+export type AlbumOut = Schemas["AlbumOut"];
+export type AlbumsOut = Schemas["AlbumsOut"];
 export type TrackOut = Schemas["TrackOut"];
 export type ImportedTrackOut = Schemas["ImportedTrackOut"];
 export type TrackStickOut = Schemas["TrackStickOut"];
@@ -74,6 +76,21 @@ export interface ApplyJobResult {
 export interface RestoreJobResult {
   backup: string;
 }
+export interface AlbumsJobResult {
+  albums: number;
+  albums_created: number;
+}
+export interface DownloadJobResult {
+  /** Why nothing was downloaded, e.g. no downloader installed. */
+  skipped: string | null;
+  downloaded: number;
+  failed: number;
+  unavailable: number;
+}
+export interface CopyJobResult {
+  copied: number;
+  copied_bytes: number;
+}
 
 /** One group result in an apply run's `summary.groups`. */
 export interface ApplyGroupResult {
@@ -95,6 +112,8 @@ export interface SettingsValues {
   bandcamp_folder: string | null;
   rekordbox_db: string | null;
   tag_mapping: string | null;
+  player_folder: string | null;
+  player_sync_script: string | null;
   target_format: (typeof TARGET_FORMATS)[number];
   ffmpeg_quality: number;
   download_quality: (typeof DOWNLOAD_QUALITIES)[number];

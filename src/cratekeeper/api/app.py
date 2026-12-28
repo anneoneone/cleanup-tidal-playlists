@@ -34,14 +34,19 @@ from ..pipeline import (
     SyncOptions,
     apply,
     check_plan_open,
+    download_albums,
     load_plan,
+    refresh_saved_albums,
     restore,
     sync,
 )
+from ..player import copy_albums
 from ..settings import Settings
 from ..sticks import scan
 from .picker import InvalidPickError, PickerBusyError, PickerError, pick_path
 from .schemas import (
+    AlbumsDownloadIn,
+    AlbumsOut,
     ApplyIn,
     BackupOut,
     CancelOut,
@@ -62,6 +67,7 @@ from .schemas import (
 )
 from .security import LocalOnlyGuard
 from .views import (
+    albums_out,
     backup_out,
     job_out,
     playlist_detail_out,
@@ -173,6 +179,46 @@ def _router() -> APIRouter:  # noqa: C901 - one place lists every route
                     _import_file, core, playlist_id, name, upload
                 )
         return ImportedTrackOut(**asdict(imported))
+
+    @router.get("/albums", response_model=AlbumsOut)
+    def get_albums(core: Core) -> AlbumsOut:
+        return albums_out(core)
+
+    @router.post("/albums/refresh", response_model=JobOut, status_code=202)
+    def post_refresh_albums(core: Core) -> JobOut:
+        """Read the saved albums from Tidal.
+
+        A sync downloads their files.
+        """
+        return _start(
+            core,
+            "albums",
+            "Refresh albums from Tidal",
+            lambda ctx: refresh_saved_albums(core, ctx),
+        )
+
+    @router.post("/albums/download", response_model=JobOut, status_code=202)
+    def post_download_albums(core: Core, body: AlbumsDownloadIn) -> JobOut:
+        """Download the missing files of these albums."""
+        return _start(
+            core,
+            "download",
+            "Download albums",
+            lambda ctx: download_albums(core, ctx, body.album_ids),
+        )
+
+    @router.post("/albums/copy", response_model=JobOut, status_code=202)
+    def post_copy_albums(core: Core) -> JobOut:
+        """Copy the files of saved albums that the Player does not have yet."""
+        settings = core.settings
+        return _start(
+            core,
+            "player",
+            "Copy albums to the Player",
+            lambda ctx: copy_albums(
+                core.db, settings.music_folder, settings.player_folder, ctx
+            ),
+        )
 
     @router.post("/sync", response_model=JobOut, status_code=202)
     def post_sync(core: Core, body: SyncIn) -> JobOut:

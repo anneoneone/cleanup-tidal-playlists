@@ -636,3 +636,66 @@ class StickPlaylistTrack(Base):
     )
 
     __table_args__ = (Index("idx_stick_playlist_track", "track_id"),)
+
+
+class Album(Base):
+    """An album saved on Tidal.
+
+    Albums are kept apart from Playlists and Tracks: they never reach Rekordbox.
+    """
+
+    __tablename__ = "albums"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tidal_id: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+    artist: Mapped[str] = mapped_column(String(500), nullable=False)
+    title: Mapped[str] = mapped_column(String(500), nullable=False)
+    year: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    num_tracks: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Stored form, relative to the Music folder; never changes (keeps the files)
+    folder: Mapped[str] = mapped_column(String(1000), unique=True, nullable=False)
+    # True while the album is saved on Tidal
+    in_tidal: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+    tracks: Mapped[List["AlbumTrack"]] = relationship(
+        "AlbumTrack",
+        back_populates="album",
+        cascade="all, delete-orphan",
+        order_by="AlbumTrack.volume_number, AlbumTrack.track_number",
+    )
+
+    def __repr__(self) -> str:
+        """String representation of Album."""
+        return f"<Album(id={self.id}, artist='{self.artist}', title='{self.title}')>"
+
+
+class AlbumTrack(Base):
+    """A track of a saved album, with its own file."""
+
+    __tablename__ = "album_tracks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    album_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("albums.id", ondelete="CASCADE"), nullable=False
+    )
+    tidal_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    artist: Mapped[str] = mapped_column(String(500), nullable=False)
+    title: Mapped[str] = mapped_column(String(500), nullable=False)
+    volume_number: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    track_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Stored form, relative to the Music folder
+    file_path: Mapped[Optional[str]] = mapped_column(String(1000), nullable=True)
+    tidal_unavailable: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False
+    )
+
+    album: Mapped["Album"] = relationship("Album", back_populates="tracks")
+
+    __table_args__ = (
+        UniqueConstraint("album_id", "tidal_id", name="uq_album_track"),
+        Index("idx_album_track_album", "album_id"),
+    )
+
+    def __repr__(self) -> str:
+        """String representation of AlbumTrack."""
+        return f"<AlbumTrack(id={self.id}, title='{self.title}')>"

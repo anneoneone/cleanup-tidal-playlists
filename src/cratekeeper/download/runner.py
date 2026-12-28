@@ -1,22 +1,27 @@
-"""Run the Download step: fetch missing Tidal tracks and convert them."""
+"""Run the Download step: fetch missing tracks and album tracks, convert them."""
 
 from __future__ import annotations
 
 import logging
 import shutil
 import subprocess  # noqa: S404 - runs ffmpeg with a fixed argument list
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Optional, Protocol
+from typing import Any, Optional, Protocol, Union
 
 from ..db import repository as repo
 from ..db.engine import Database
-from ..db.models import DownloadStatus, Playlist, Track
+from ..db.models import AlbumTrack, DownloadStatus, Playlist, Track
 from ..jobs import JobContext
 from ..music.paths import require_music_folder, to_stored_path
-from .candidates import DownloadCandidate, find_candidates
+from .candidates import (
+    AlbumCandidate,
+    DownloadCandidate,
+    find_album_candidates,
+    find_candidates,
+)
 from .tidal_dl import DownloadError, TrackUnavailableError, downloader_available
 
 logger = logging.getLogger(__name__)
@@ -58,13 +63,22 @@ def run_downloads(
     ctx: Optional[JobContext] = None,
     playlist_name: Optional[str] = None,
     *,
+    album_ids: Optional[Collection[int]] = None,
     check_installed: bool = True,
 ) -> DownloadStats:
-    """Download every Tidal track that has no file yet."""
+    """Download every Tidal track that has no file yet.
+
+    Album tracks follow after the Playlists, unless only one Playlist is wanted. With
+    ``album_ids``, only the tracks of these albums are downloaded.
+    """
     stats = DownloadStats()
     with db.session() as session:
         require_music_folder(music_folder, repo.stores_music_files(session))
-        candidates = find_candidates(session, music_folder, playlist_name)
+        candidates: list[Union[DownloadCandidate, AlbumCandidate]] = []
+        if album_ids is None:
+            candidates += find_candidates(session, music_folder, playlist_name)
+        if playlist_name is None:
+            candidates += find_album_candidates(session, music_folder, album_ids)
     stats.candidates = len(candidates)
     if not candidates:
         return stats
@@ -105,7 +119,7 @@ def run_downloads(
 def _download_one(
     db: Database,
     downloader: Downloader,
-    candidate: DownloadCandidate,
+    candidate: Union[DownloadCandidate, AlbumCandidate],
     music_folder: Path,
     target_format: str,
     ffmpeg_quality: int,
@@ -118,41 +132,70 @@ def _download_one(
         raw = downloader.download(candidate.tidal_id, target_dir)
         final = convert(raw, target_format, ffmpeg_quality, ffmpeg)
     except TrackUnavailableError as exc:
-        _record_failure(db, candidate.track_id, str(exc), unavailable=True)
+        _record_failure(db, candidate, str(exc), unavailable=True)
         stats.unavailable += 1
         stats.errors.append(f"{label}: not available on Tidal")
         return
     except DownloadError as exc:
-        _record_failure(db, candidate.track_id, str(exc), unavailable=False)
+        _record_failure(db, candidate, str(exc), unavailable=False)
         stats.failed += 1
         stats.errors.append(f"{label}: {exc}")
         logger.warning("Download failed: %s: %s", label, exc)
         return
 
+    if isinstance(candidate, AlbumCandidate):
+        _record_album_file(db, candidate, final, music_folder)
+    else:
+        _record_file(db, candidate, final, music_folder)
+    stats.downloaded += 1
+    logger.info("Downloaded %s", label)
+
+
+def _record_album_file(
+    db: Database, candidate: AlbumCandidate, file: Path, music_folder: Path
+) -> None:
+    file = file.replace(file.with_name(f"{candidate.stem}{file.suffix}"))
+    with db.session() as session:
+        track = session.get(AlbumTrack, candidate.track_id)
+        if track is not None:
+            track.file_path = to_stored_path(file, music_folder)
+
+
+def _record_file(
+    db: Database, candidate: DownloadCandidate, file: Path, music_folder: Path
+) -> None:
     with db.session() as session:
         track = session.get(Track, candidate.track_id)
         playlist = session.get(Playlist, candidate.playlist_id)
         if track is None or playlist is None:
             return
-        repo.add_file_path(track, to_stored_path(final, music_folder))
-        stat = final.stat()
+        repo.add_file_path(track, to_stored_path(file, music_folder))
+        stat = file.stat()
         track.download_status = DownloadStatus.DOWNLOADED.value
         track.download_error = None
         track.downloaded_at = repo.utc_now()
         track.file_size_bytes = stat.st_size
-        track.file_format = final.suffix.lstrip(".").lower()
+        track.file_format = file.suffix.lstrip(".").lower()
         track.file_last_modified = datetime.fromtimestamp(
             stat.st_mtime, tz=timezone.utc
         ).replace(tzinfo=None)
         if playlist.local_folder_path is None:
             playlist.local_folder_path = candidate.folder
-    stats.downloaded += 1
-    logger.info("Downloaded %s", label)
 
 
-def _record_failure(db: Database, track_id: int, error: str, unavailable: bool) -> None:
+def _record_failure(
+    db: Database,
+    candidate: Union[DownloadCandidate, AlbumCandidate],
+    error: str,
+    unavailable: bool,
+) -> None:
     with db.session() as session:
-        track = session.get(Track, track_id)
+        if isinstance(candidate, AlbumCandidate):
+            album_track = session.get(AlbumTrack, candidate.track_id)
+            if album_track is not None and unavailable:
+                album_track.tidal_unavailable = True
+            return
+        track = session.get(Track, candidate.track_id)
         if track is None:
             return
         track.download_status = DownloadStatus.ERROR.value

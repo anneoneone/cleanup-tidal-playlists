@@ -7,7 +7,11 @@ from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from typing import Any, Optional
 
+from tidalapi.exceptions import ObjectNotFound
+
 logger = logging.getLogger(__name__)
+
+ALBUM_PAGE = 100  # most tracks Tidal returns per request
 
 
 def naive_utc(value: Any) -> Optional[datetime]:
@@ -46,8 +50,19 @@ class TidalPlaylist:
 
 
 @dataclass(frozen=True)
+class TidalAlbum:
+    """An album the user saved on Tidal."""
+
+    id: str
+    title: str
+    artist: str
+    year: Optional[int] = None
+    num_tracks: int = 0
+
+
+@dataclass(frozen=True)
 class TidalTrack:
-    """A track as listed in a Tidal playlist."""
+    """A track as listed in a Tidal playlist or album."""
 
     id: str
     title: str
@@ -74,7 +89,7 @@ class TidalTrack:
 
 @dataclass(frozen=True)
 class TrackListing:
-    """All tracks of a playlist plus the count Tidal reports."""
+    """All tracks of a playlist or album plus the count Tidal reports."""
 
     tracks: list[TidalTrack]
     expected_count: int
@@ -83,6 +98,10 @@ class TrackListing:
     def complete(self) -> bool:
         """Return whether every reported track was received."""
         return len(self.tracks) >= self.expected_count
+
+
+class AlbumNotFoundError(LookupError):
+    """Raised when Tidal no longer has an album (it can still be saved)."""
 
 
 class TidalClient:
@@ -103,6 +122,30 @@ class TidalClient:
         raw_tracks = playlist.tracks_paginated() if expected else []
         tracks = [to_track(raw) for raw in raw_tracks if raw is not None]
         return TrackListing(tracks=tracks, expected_count=expected)
+
+    def saved_albums(self) -> list[TidalAlbum]:
+        """Return the albums in the user's Tidal collection."""
+        return [to_album(raw) for raw in self.session.user.favorites.albums_paginated()]
+
+    def album_tracks(self, album_id: str) -> TrackListing:
+        """Return all tracks of an album.
+
+        Raises :class:`AlbumNotFoundError`.
+        """
+        try:
+            album = self.session.album(album_id)
+        except ObjectNotFound as exc:
+            raise AlbumNotFoundError(str(exc)) from exc
+        expected = int(album.num_tracks or 0)
+        raw_tracks: list[Any] = []
+        while len(raw_tracks) < expected:
+            page = album.tracks(limit=ALBUM_PAGE, offset=len(raw_tracks))
+            if not page:
+                break
+            raw_tracks += page
+        return TrackListing(
+            tracks=[to_track(raw) for raw in raw_tracks], expected_count=expected
+        )
 
 
 def to_playlist(raw: Any) -> TidalPlaylist:
@@ -139,6 +182,17 @@ def to_playlist(raw: Any) -> TidalPlaylist:
         share_url=text("share_url"),
         listen_url=text("listen_url"),
         last_item_added_at=naive_utc(getattr(raw, "last_item_added_at", None)),
+    )
+
+
+def to_album(raw: Any) -> TidalAlbum:
+    """Convert a tidalapi album."""
+    return TidalAlbum(
+        id=str(raw.id),
+        title=str(raw.name),
+        artist=str(getattr(raw.artist, "name", None) or "Unknown"),
+        year=raw.year,
+        num_tracks=int(raw.num_tracks or 0),
     )
 
 

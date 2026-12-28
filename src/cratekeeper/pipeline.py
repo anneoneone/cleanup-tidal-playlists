@@ -7,6 +7,7 @@ History screen can show what happened and the Plan can be applied later.
 from __future__ import annotations
 
 import logging
+from collections.abc import Collection
 from dataclasses import asdict, dataclass
 from typing import Any, Optional
 
@@ -15,14 +16,16 @@ from .backups import BackupInfo, create_backup, restore_backup
 from .bandcamp.refresh import refresh_bandcamp
 from .db import repository as repo
 from .db.models import RunKind, RunStatus
-from .download.runner import run_downloads
+from .download.runner import DownloadStats, run_downloads
 from .download.tidal_dl import TidalDownloader
 from .jobs import JobCancelled, JobContext
 from .music.refresh import refresh_music_folder
+from .player import sync_playlists
 from .rekordbox.applier import ApplyResult, apply_plan
 from .rekordbox.connection import RekordboxLocation, planning_copy, require_closed
 from .rekordbox.plan import DELETE_GROUP, Plan
 from .rekordbox.planner import Planner
+from .tidal.albums import AlbumRefreshStats, refresh_albums
 from .tidal.client import TidalClient
 from .tidal.refresh import refresh_tidal
 
@@ -67,7 +70,7 @@ class ApplyOutcome:
 
 
 def sync(app: App, ctx: JobContext, options: SyncOptions) -> SyncOutcome:
-    """Refresh the Sources, download missing tracks and build a Plan."""
+    """Refresh the Sources, download missing tracks, sync the Player, build a Plan."""
     settings = app.settings
     with app.db.session() as session:
         run_id = repo.start_run(
@@ -86,16 +89,21 @@ def sync(app: App, ctx: JobContext, options: SyncOptions) -> SyncOutcome:
         summary["backup"] = backup.id
         if not options.offline:
             ctx.step("Refresh Tidal")
+            client = TidalClient(app.auth.session())
             tidal = refresh_tidal(
                 app.db,
-                TidalClient(app.auth.session()),
+                client,
                 ctx,
                 options.playlist,
                 full=options.full,
                 allow_shrink=options.allow_shrink,
             )
-            app.auth.persist()
             summary["tidal"] = asdict(tidal)
+            if options.playlist is None:
+                ctx.step("Refresh albums")
+                albums = refresh_albums(app.db, client, ctx, full=options.full)
+                summary["albums"] = asdict(albums)
+            app.auth.persist()
         ctx.step("Refresh Bandcamp")
         summary["bandcamp"] = asdict(
             refresh_bandcamp(app.db, settings.bandcamp_folder, ctx, options.playlist)
@@ -107,6 +115,11 @@ def sync(app: App, ctx: JobContext, options: SyncOptions) -> SyncOutcome:
         if options.download and not options.offline:
             ctx.step("Download")
             summary["download"] = asdict(_download(app, ctx, options.playlist))
+        if settings.player_sync_script is not None and options.playlist is None:
+            ctx.step("Player")
+            summary["player"] = asdict(
+                sync_playlists(settings.player_sync_script, settings.player_folder, ctx)
+            )
         ctx.step("Plan")
         plan = build_plan(app, options.playlist)
         summary["plan"] = plan.totals()
@@ -118,6 +131,22 @@ def sync(app: App, ctx: JobContext, options: SyncOptions) -> SyncOutcome:
         raise
     _finish(app, run_id, RunStatus.SUCCEEDED, summary, plan=plan)
     return SyncOutcome(run_id=run_id, plan=plan, summary=summary)
+
+
+def refresh_saved_albums(app: App, ctx: JobContext) -> AlbumRefreshStats:
+    """Read the saved albums from Tidal, without a sync (records no run)."""
+    ctx.step("Refresh albums")
+    stats = refresh_albums(app.db, TidalClient(app.auth.session()), ctx)
+    app.auth.persist()
+    return stats
+
+
+def download_albums(
+    app: App, ctx: JobContext, album_ids: Collection[int]
+) -> DownloadStats:
+    """Download the missing files of some albums, without a sync (records no run)."""
+    ctx.step("Download")
+    return _download(app, ctx, album_ids=album_ids)
 
 
 def build_plan(app: App, playlist: Optional[str] = None) -> Plan:
@@ -239,7 +268,12 @@ def restore(app: App, ctx: JobContext, backup_id: str) -> BackupInfo:
     return info
 
 
-def _download(app: App, ctx: JobContext, playlist: Optional[str]) -> Any:
+def _download(
+    app: App,
+    ctx: JobContext,
+    playlist: Optional[str] = None,
+    album_ids: Optional[Collection[int]] = None,
+) -> DownloadStats:
     settings = app.settings
 
     def make_downloader() -> TidalDownloader:
@@ -258,6 +292,7 @@ def _download(app: App, ctx: JobContext, playlist: Optional[str]) -> Any:
         make_downloader,
         ctx,
         playlist,
+        album_ids=album_ids,
     )
     app.auth.persist()
     return stats

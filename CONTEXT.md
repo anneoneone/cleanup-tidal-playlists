@@ -68,6 +68,14 @@ A playlist in the export of a **USB stick**. It belongs to the **Playlist** with
 **Stick scan**:
 Reading the export of every plugged-in **USB stick** into Cratekeeper's database. Never writes to a stick. A stick that is not plugged in keeps its last scan.
 
+**Album**:
+An album saved on **Tidal**, shown on the Artists page under its artist. Its files go into the `Artists` folder of the **Music folder**, one sub-folder per artist and album. An Album is not a **Playlist** and never reaches Rekordbox. An Album that is no longer saved keeps its files.
+_Avoid_: release, record
+
+**Player**:
+A music player with Rockbox, plugged in as a drive. **Albums** are copied to it on request; **Playlists** are copied to it by a script during a sync.
+_Avoid_: device, USB stick (that one holds a Rekordbox export)
+
 **File missing**:
 A **Track** that should have a file and had one, but the file is gone (e.g. deleted by hand).
 
@@ -77,7 +85,7 @@ A **Track** that should have a file and had one, but the file is gone (e.g. dele
 Reading the **Sources** and the **Music folder** into Cratekeeper's own database. Never touches Rekordbox.
 
 **Download**:
-Fetching **Tidal** tracks that have no audio file yet into the **Music folder**.
+Fetching **Tidal** tracks and tracks of saved **Albums** that have no audio file yet into the **Music folder**.
 
 **Plan**:
 The full list of changes a sync would make to Rekordbox (create, rename, move or delete playlists; add or remove tracks), computed without writing anything. Grouped per **Playlist**.

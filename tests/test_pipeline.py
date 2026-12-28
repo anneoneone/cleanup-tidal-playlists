@@ -22,7 +22,12 @@ from cratekeeper.pipeline import (
 )
 from cratekeeper.rekordbox.connection import open_library
 from cratekeeper.rekordbox.plan import DELETE_GROUP, Change, ChangeKind, Plan, PlanGroup
-from cratekeeper.tidal.client import TidalPlaylist, TidalTrack, TrackListing
+from cratekeeper.tidal.client import (
+    TidalAlbum,
+    TidalPlaylist,
+    TidalTrack,
+    TrackListing,
+)
 
 
 class FakeTidal:
@@ -38,6 +43,13 @@ class FakeTidal:
     def playlist_tracks(self, playlist_id: str) -> TrackListing:
         tracks = self.data[playlist_id]
         return TrackListing(tracks=tracks, expected_count=len(tracks))
+
+    def saved_albums(self) -> list[TidalAlbum]:
+        return [TidalAlbum(id="a1", title="LP", artist="Band", num_tracks=1)]
+
+    def album_tracks(self, album_id: str) -> TrackListing:
+        track = TidalTrack(id="50", title="Song", artist="Band", track_number=1)
+        return TrackListing(tracks=[track], expected_count=1)
 
 
 @pytest.fixture
@@ -75,6 +87,7 @@ def test_full_sync_then_apply_then_restore(
     outcome = run_job(app, lambda ctx: sync(app, ctx, SyncOptions(download=False)))
 
     assert outcome.summary["tidal"]["playlists_created"] == 1
+    assert outcome.summary["albums"]["albums_created"] == 1  # but not in the Plan:
     assert outcome.summary["music"]["linked_to_tidal"] == 1
     assert sorted(default_groups(outcome.plan)) == ["playlist:1"]
     with app.db.session() as s:
@@ -191,3 +204,29 @@ def test_partly_applied_plan_is_closed(app: App) -> None:
         )
     with pytest.raises(PlanClosedError, match=f"applied in run {partly}"):
         check_plan_open(app, sync_id)
+
+
+def test_sync_updates_the_player_and_goes_on_if_that_fails(
+    app: App, tmp_path: Path, make_mp3: Any
+) -> None:
+    make_mp3(app.settings.music_folder / "Playlists" / "Peak" / "A - B.mp3")
+    script = tmp_path / "sync.command"
+    script.write_text('#!/bin/sh\necho "Error: wrong card"\nexit 1\n')
+    script.chmod(0o755)
+    app.settings.player_sync_script = script
+
+    def player_result(options: SyncOptions) -> Any:
+        outcome = run_job(app, lambda ctx: sync(app, ctx, options))
+        return outcome.summary.get("player")
+
+    offline = SyncOptions(offline=True)
+    assert "No Player folder" in player_result(offline)["skipped"]
+    app.settings.player_folder = tmp_path / "card"
+    assert "not connected" in player_result(offline)["skipped"]
+    (tmp_path / "card" / ".rockbox").mkdir(parents=True)
+    assert player_result(offline) == {
+        "skipped": None,
+        "result": None,
+        "errors": ["sync.command failed: Error: wrong card"],
+    }
+    assert player_result(SyncOptions(offline=True, playlist="Peak")) is None
