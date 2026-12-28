@@ -16,7 +16,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal, Optional
 
+from requests.adapters import HTTPAdapter
 from tidalapi.session import Session as TidalSession
+from urllib3.util import Retry
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +41,22 @@ class LoginStart:
 SessionFactory = Callable[[], Any]
 
 
+def reconnect_when_dropped(session: Any) -> None:
+    """Send a request again when Tidal closed its connection.
+
+    A session keeps connections open between jobs. Tidal closes them after 4 to 5 idle
+    minutes, and a request sent at that moment fails.
+    """
+    retry = Retry(total=3, backoff_factor=0.5, respect_retry_after_header=False)
+    session.request_session.mount("https://", HTTPAdapter(max_retries=retry))
+
+
+def _new_session() -> TidalSession:
+    session = TidalSession()
+    reconnect_when_dropped(session)
+    return session
+
+
 class TidalAuth:
     """Owns the Tidal session for one home directory.
 
@@ -46,7 +64,7 @@ class TidalAuth:
     """
 
     def __init__(
-        self, session_file: Path, session_factory: SessionFactory = TidalSession
+        self, session_file: Path, session_factory: SessionFactory = _new_session
     ) -> None:
         """Use ``session_file`` to store the login."""
         self.session_file = session_file

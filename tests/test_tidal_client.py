@@ -2,11 +2,14 @@ import json
 import stat
 from concurrent.futures import Future
 from datetime import datetime, timezone
+from http.client import RemoteDisconnected
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from urllib3 import HTTPConnectionPool, HTTPResponse
 
 from cratekeeper.tidal.auth import TidalAuth, TidalAuthError
 from cratekeeper.tidal.client import TidalClient, naive_utc, to_playlist, to_track
@@ -169,3 +172,20 @@ def test_failed_login_reports_error(tmp_path: Path) -> None:
     assert auth.wait_for_login(1) == "failed"
     assert auth.login_state() == ("failed", "expired")
     assert not (tmp_path / "s.json").exists()
+
+
+def test_session_sends_a_request_again_when_the_connection_was_dropped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+
+    def make_request(pool: Any, conn: Any, method: str, url: str, **kw: Any) -> Any:
+        calls.append(url)
+        if len(calls) == 1:
+            raise RemoteDisconnected("Remote end closed connection without response")
+        return HTTPResponse(BytesIO(b"ok"), status=200, preload_content=False)
+
+    monkeypatch.setattr(HTTPConnectionPool, "_make_request", make_request)
+    session = TidalAuth(tmp_path / "s.json")._factory()
+    assert session.request_session.get("https://tidal/sessions").text == "ok"
+    assert calls == ["/sessions", "/sessions"]

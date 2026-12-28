@@ -40,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   takes a database Backup first
 - `cratekeeper migrate --force` deleted the current database without a Backup. It
   now takes one first and prints its ID
+- A job failed with "Remote end closed connection without response" when Tidal had
+  dropped a connection. The request is now sent again
 
 ## [2.0.0] - Cratekeeper
 
