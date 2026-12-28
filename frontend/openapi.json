@@ -8,6 +8,17 @@
             "title": "Artist",
             "type": "string"
           },
+          "cover_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Url"
+          },
           "folder": {
             "title": "Folder",
             "type": "string"
@@ -98,6 +109,17 @@
             },
             "title": "Albums",
             "type": "array"
+          },
+          "player_folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Folder"
           },
           "player_problem": {
             "anyOf": [

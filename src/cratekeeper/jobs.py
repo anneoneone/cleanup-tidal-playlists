@@ -60,6 +60,8 @@ class JobEvent:
     current: Optional[int] = None
     total: Optional[int] = None
     level: Optional[str] = None
+    album_id: Optional[int] = None  # progress: the album being worked on
+    album_ids: Optional[list[int]] = None  # step: every album it will work on
     time: float = field(default_factory=time.time)
 
     def to_dict(self) -> dict[str, Any]:
@@ -177,15 +179,21 @@ class JobContext:
         self.job = job
         self._last_progress = 0.0
 
-    def step(self, name: str, message: str = "") -> None:
+    def step(
+        self, name: str, message: str = "", album_ids: Optional[list[int]] = None
+    ) -> None:
         """Begin a named step such as "Refresh Tidal"."""
         self.check_cancelled()
         self.job.step = name
         self._last_progress = 0.0
-        self.job.emit("step", message or name, step=name)
+        self.job.emit("step", message or name, step=name, album_ids=album_ids)
 
     def progress(
-        self, current: int, total: Optional[int] = None, message: str = ""
+        self,
+        current: int,
+        total: Optional[int] = None,
+        message: str = "",
+        album_id: Optional[int] = None,
     ) -> None:
         """Report progress in the current step.
 
@@ -197,7 +205,12 @@ class JobContext:
             return
         self._last_progress = now
         self.job.emit(
-            "progress", message, step=self.job.step, current=current, total=total
+            "progress",
+            message,
+            step=self.job.step,
+            current=current,
+            total=total,
+            album_id=album_id,
         )
 
     def log(self, message: str, level: str = "info") -> None:

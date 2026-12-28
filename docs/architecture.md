@@ -61,9 +61,10 @@ rename on Tidal (e.g. a new status emoji) keeps its files.
 `albums` and `album_tracks` hold the saved Tidal albums. They share nothing with
 `tracks` and `playlists`, so an album can't show up as a playlist or in the Plan. A
 track that is in a playlist and on an album therefore has two files. `albums.folder`
-is fixed when the album is first seen, like a playlist's sub-folder. "Refresh from
-Tidal" and "Download" on the Artists page run only the album part of these two steps,
-and record no run.
+is fixed when the album is first seen, like a playlist's sub-folder. "Refresh" and
+"Download" on the Artists page run only the album part of these two steps, and record
+no run. `albums.cover_url` points to Tidal's image server; the browser loads the cover
+from there. Job events carry album IDs, so the page can show progress per album.
 
 Migrations live in `db/migrations` and run when Cratekeeper starts.
 
@@ -71,7 +72,7 @@ Migrations live in `db/migrations` and run when Cratekeeper starts.
 
 A player is "connected" when its folder has a `.rockbox` folder.
 
-- **Albums**: the "Copy to Player" job copies missing files to
+- **Albums**: the "Copy" job copies missing files to
   `Music/<stored path>`, each through one temporary file, so a pulled cable leaves no
   half track. Names are safe for FAT32, and short enough for Rockbox (260 bytes).
 - **Playlists**: the sync runs the user's script (`player_sync_script`) with

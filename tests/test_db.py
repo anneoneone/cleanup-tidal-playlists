@@ -10,6 +10,7 @@ from sqlalchemy import select, text
 from cratekeeper.app import App
 from cratekeeper.backups import list_backups
 from cratekeeper.db import (
+    Album,
     Database,
     DatabaseError,
     PlaylistTrack,
@@ -88,6 +89,7 @@ def test_v1_database_is_upgraded_and_keeps_rows(tmp_path: Path) -> None:
         row = session.scalars(select(PlaylistTrack)).one()
         assert row.in_local is True
         assert row.in_bandcamp is False
+        assert session.scalars(select(Album)).all() == []  # has every column
         run = repo.start_run(session, RunKind.SYNC)
         assert run.id == 1
 

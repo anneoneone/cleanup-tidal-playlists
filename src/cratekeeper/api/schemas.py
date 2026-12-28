@@ -73,6 +73,8 @@ class JobEventOut(BaseModel):
     current: Optional[int] = None
     total: Optional[int] = None
     level: Optional[str] = None
+    album_id: Optional[int] = None  # progress: the album being worked on
+    album_ids: Optional[list[int]] = None  # step: every album it will work on
     time: float
 
 
@@ -165,6 +167,7 @@ class AlbumOut(BaseModel):
     title: str
     artist: str
     year: Optional[int] = None
+    cover_url: Optional[str] = None  # set by the first refresh from Tidal
     saved: bool  # still saved on Tidal
     folder: str
     tracks_total: int
@@ -178,6 +181,7 @@ class AlbumsOut(BaseModel):
     """All albums, and why nothing can be copied to the Player (if so)."""
 
     albums: list[AlbumOut]
+    player_folder: Optional[str] = None
     player_problem: Optional[str] = None
 
 

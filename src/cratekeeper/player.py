@@ -77,16 +77,16 @@ def copy_albums(
         raise PlayerError(problem)
     require_folder(music_folder, "Music folder")
     ctx.step("Copy albums to the Player")
-    missing: list[tuple[Path, Path]] = []
+    missing: list[tuple[Path, Path, int]] = []
     with db.session() as session:
         for album in session.scalars(select(Album).where(Album.in_tidal.is_(True))):
             for path in (track.file_path for track in album.tracks if track.file_path):
                 source = resolve_stored_path(path, music_folder)
                 target = album_file_on_player(player_folder, path)
                 if source.is_file() and not target.exists():
-                    missing.append((source, target))
+                    missing.append((source, target, album.id))
 
-    needed = sum(source.stat().st_size for source, _ in missing)
+    needed = sum(source.stat().st_size for source, _, _ in missing)
     free = shutil.disk_usage(player_folder).free
     if needed + SPACE_MARGIN > free:
         raise PlayerError(
@@ -96,9 +96,10 @@ def copy_albums(
     stats = PlayerCopyStats()
     # One fixed name: a leftover of an interrupted copy is overwritten next time.
     part = player_folder / MUSIC_DIR / ARTISTS_DIR / ".cratekeeper.part"
-    for index, (source, target) in enumerate(missing, start=1):
+    for index, (source, target, album_id) in enumerate(missing, start=1):
         ctx.check_cancelled()
-        ctx.progress(index, len(missing), f"{target.parent.name} - {target.stem}")
+        label = f"{target.parent.name} - {target.stem}"
+        ctx.progress(index, len(missing), label, album_id)
         target.parent.mkdir(parents=True, exist_ok=True)
         _copy_file(source, part, target)
         stats.copied += 1

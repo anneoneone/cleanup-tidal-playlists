@@ -59,6 +59,10 @@ export interface JobEvent {
   current: number | null;
   total: number | null;
   level: string | null;
+  /** Progress events: the album being worked on. */
+  album_id: number | null;
+  /** Step events: every album the step will work on. */
+  album_ids: number[] | null;
   time: number;
 }
 

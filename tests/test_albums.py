@@ -1,3 +1,4 @@
+import json
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -36,7 +37,15 @@ from cratekeeper.tidal.client import (
     to_album,
 )
 
-LP = TidalAlbum(id="1", title="Kid A: Live?", artist="AC/DC", year=2000, num_tracks=2)
+COVER = "https://resources.tidal.com/images/ab/cd/160x160.jpg"
+LP = TidalAlbum(
+    id="1",
+    title="Kid A: Live?",
+    artist="AC/DC",
+    year=2000,
+    num_tracks=2,
+    cover_url=COVER,
+)
 
 
 def song(number: int, title: str, volume: int = 1) -> TidalTrack:
@@ -131,7 +140,12 @@ def files(folder: Path) -> list[str]:
 
 def test_client_reads_saved_albums_and_all_their_tracks() -> None:
     raw = SimpleNamespace(
-        id=1, name="LP", artist=SimpleNamespace(name="Band"), year=1999, num_tracks=130
+        id=1,
+        name="LP",
+        artist=SimpleNamespace(name="Band"),
+        year=1999,
+        num_tracks=130,
+        cover="ab-cd",
     )
     pages: list[int] = []
 
@@ -151,11 +165,12 @@ def test_client_reads_saved_albums_and_all_their_tracks() -> None:
             ),
         )
     )
-    assert client.saved_albums() == [TidalAlbum("1", "LP", "Band", 1999, 130)]
+    assert client.saved_albums() == [TidalAlbum("1", "LP", "Band", 1999, 130, COVER)]
     listing = client.album_tracks("1")
     assert (len(listing.tracks), listing.complete, pages) == (130, True, [0, 100])
     raw.artist, raw.num_tracks = None, 200  # Tidal promises more than it lists
-    assert to_album(raw).artist == "Unknown"
+    raw.cover = None
+    assert (to_album(raw).artist, to_album(raw).cover_url) == ("Unknown", None)
     assert client.album_tracks("1").complete is False
 
 
@@ -182,10 +197,11 @@ def test_refresh_fetches_tracks_once_and_keeps_removed_albums(db: Database) -> N
         assert (album.in_tidal, len(album.tracks)) == (False, 2)
         assert album.folder == "Artists/AC-DC/Kid A- Live-"
 
-    source.albums = [LP]
+    source.albums = [replace(LP, cover_url="new")]
     refresh_albums(db, source)
     with db.session() as s:
-        assert s.scalars(select(Album)).one().in_tidal is True
+        album = s.scalars(select(Album)).one()
+        assert (album.in_tidal, album.cover_url) == (True, "new")
 
 
 def test_refresh_replaces_tracks_only_from_a_complete_listing(db: Database) -> None:
@@ -296,6 +312,7 @@ def test_copy_adds_missing_files_only(
         "Artists/AC-DC/Kid A- Live-/01 - One.mp3",
         "Artists/AC-DC/Kid A- Live-/02 - Two.mp3",
     ]
+    assert [e.album_id for e in ctx.job.events() if e.kind == "progress"] == [1]
     assert (folder / "01 - One.mp3").read_bytes() == b"already here"
     assert copy_albums(db, music, card, ctx).copied == 0
 
@@ -394,10 +411,12 @@ def test_albums_api_lists_and_copies(tmp_path: Path, music: Path, card: Path) ->
 
     body = client.get("/api/albums").json()
     assert "No Player folder" in body["player_problem"]
+    assert body["player_folder"] is None
     core.settings.player_folder = card
     body = client.get("/api/albums").json()
-    assert body["player_problem"] is None
+    assert (body["player_folder"], body["player_problem"]) == (str(card), None)
     album = body["albums"][0]
+    assert album["cover_url"] == COVER
     assert (album["artist"], album["title"], album["saved"]) == (
         "AC/DC",
         "Kid A: Live?",
@@ -475,6 +494,10 @@ def test_albums_api_downloads_only_the_chosen_albums(
     done = client.get(f"/api/jobs/{job.id}").json()
     assert (done["kind"], done["status"]) == ("download", "succeeded")
     assert (done["result"]["downloaded"], done["result"]["unavailable"]) == (1, 1)
+    events = client.get(f"/api/jobs/{job.id}/events").text
+    data = [json.loads(e[6:]) for e in events.splitlines() if e.startswith("data: ")]
+    assert [e["album_ids"] for e in data if e["kind"] == "step"] == [[chosen]]
+    assert {e["album_id"] for e in data if e["kind"] == "progress"} == {chosen}
     assert fake.calls == ["13", "14"]
     assert files(music) == ["Artists/AC-DC/Amnesiac/03 - Three.mp3"]
     assert to_download() == {"Amnesiac": 0, "Kid A: Live?": 2}

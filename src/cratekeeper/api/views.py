@@ -440,6 +440,7 @@ def albums_out(app: App) -> AlbumsOut:
                     title=album.title,
                     artist=album.artist,
                     year=album.year,
+                    cover_url=album.cover_url,
                     saved=album.in_tidal,
                     folder=album.folder,
                     tracks_total=album.num_tracks,
@@ -455,7 +456,11 @@ def albums_out(app: App) -> AlbumsOut:
                     tracks_on_player=on_player,
                 )
             )
-    return AlbumsOut(albums=albums, player_problem=problem)
+    return AlbumsOut(
+        albums=albums,
+        player_folder=str(player) if player is not None else None,
+        player_problem=problem,
+    )
 
 
 def _sticks_by_track(

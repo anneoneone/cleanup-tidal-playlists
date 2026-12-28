@@ -83,10 +83,10 @@ cratekeeper ui
   playlist and Apply.
 - **Playlists** – every playlist with its Sources, Folder placement and track
   counts; drill down to see each track in Tidal, Bandcamp, on disk and in Rekordbox.
-- **Artists** – the albums you saved on Tidal, by artist, with files on disk and on
-  the player. "Refresh from Tidal" loads the list without a full sync. "Download"
-  gets the missing files of all albums, one artist or one album. "Copy to Player"
-  copies what the player does not have yet.
+- **Artists** – the albums you saved on Tidal, by artist, with cover and state. The
+  strip at the top shows the three steps: saved on Tidal, on disk, on the player.
+  "Refresh" loads the list without a full sync. "Download" gets the missing files of
+  all albums, one artist or one album. "Copy" puts what is missing on the player.
 - **Settings** – folders and options, the Playlist tag mapping, Tidal login.
 - **History** and **Backups** – past runs with their Plans, and one-click restore.
 

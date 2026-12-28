@@ -11,10 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Artists page: the albums you saved on Tidal, by artist. A sync downloads them into
   `Artists/<artist>/<album>/` in the Music folder. They never go to Rekordbox.
-  "Refresh from Tidal" loads the album list without a sync. "Download" buttons get
-  the missing files of all albums, one artist or one album
-- "Copy to Player" on the Artists page copies missing albums to a music player with
-  Rockbox (`player_folder` setting). It only adds files
+  "Refresh" loads the album list without a sync. "Download" buttons get the missing
+  files of all albums, one artist or one album. The page shows covers and the
+  progress of each album
+- "Copy" on the Artists page copies missing albums to a music player with Rockbox
+  (`player_folder` setting). It only adds files
 - A sync of all playlists runs your own script that copies the playlists to the
   player, when the player is connected (`player_sync_script` setting)
 

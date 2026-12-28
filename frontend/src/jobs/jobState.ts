@@ -12,6 +12,11 @@ export interface JobStep {
   total: number | null;
   /** Latest progress message (the item being worked on). */
   message: string;
+  /** The album being worked on, and all albums of this step (album jobs only). */
+  albumId: number | null;
+  albumIds: number[] | null;
+  /** Albums this step is finished with, also those with failed tracks. */
+  doneAlbumIds: number[];
   startedAt: number;
   finishedAt: number | null;
 }
@@ -115,6 +120,9 @@ export function applyJobEvent(state: JobStreamState, event: JobEvent): JobStream
         current: null,
         total: null,
         message: "",
+        albumId: null,
+        albumIds: event.album_ids,
+        doneAlbumIds: [],
         startedAt: event.time,
         finishedAt: null,
       });
@@ -130,6 +138,9 @@ export function applyJobEvent(state: JobStreamState, event: JobEvent): JobStream
           current: null,
           total: null,
           message: "",
+          albumId: null,
+          albumIds: null,
+          doneAlbumIds: [],
           startedAt: event.time,
           finishedAt: null,
         });
@@ -142,6 +153,11 @@ export function applyJobEvent(state: JobStreamState, event: JobEvent): JobStream
           current: event.current,
           total: event.total,
           message: event.message,
+          albumId: event.album_id,
+          doneAlbumIds:
+            step.albumId !== null && step.albumId !== event.album_id
+              ? [...step.doneAlbumIds, step.albumId]
+              : step.doneAlbumIds,
         };
       }
       return { ...next, steps };

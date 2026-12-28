@@ -44,6 +44,7 @@ class AlbumCandidate:
     """One album track without a file."""
 
     track_id: int
+    album_id: int
     tidal_id: str
     artist: str
     title: str
@@ -136,6 +137,7 @@ def find_album_candidates(
                 result.append(
                     AlbumCandidate(
                         track_id=track.id,
+                        album_id=album.id,
                         tidal_id=track.tidal_id,
                         artist=track.artist,
                         title=track.title,

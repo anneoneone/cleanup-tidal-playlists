@@ -3,7 +3,7 @@ import { Link, type LinkProps } from "react-router";
 import { cx } from "./cx";
 import { Spinner } from "./Feedback";
 
-export type ButtonVariant = "primary" | "secondary" | "danger" | "ghost";
+export type ButtonVariant = "primary" | "secondary" | "danger" | "ghost" | "quiet";
 export type ButtonSize = "sm" | "md";
 
 const base =
@@ -15,6 +15,7 @@ const variants: Record<ButtonVariant, string> = {
   danger:
     "bg-red-600 text-white hover:bg-red-700 dark:bg-red-500 dark:hover:bg-red-400 dark:text-red-950",
   ghost: "text-fg hover:bg-surface-2",
+  quiet: "text-accent hover:bg-accent-soft",
 };
 
 const sizes: Record<ButtonSize, string> = {
