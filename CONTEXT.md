@@ -18,7 +18,7 @@ The **Source** of purchased files: a folder tree where each sub-folder is one **
 _Avoid_: local playlists, local-only tracks
 
 **Music folder**:
-The folder on disk that holds the audio files for **Tidal** tracks, with one sub-folder per **Playlist**. A Playlist keeps its sub-folder when it is renamed.
+The folder on disk that holds the audio files for **Tidal** tracks. Its `Playlists` folder has one sub-folder per **Playlist**. A Playlist keeps its sub-folder when it is renamed.
 _Avoid_: mp3 directory
 
 **Library**:

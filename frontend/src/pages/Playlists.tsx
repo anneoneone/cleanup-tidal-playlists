@@ -180,15 +180,15 @@ export default function Playlists() {
                       Rekordbox name
                     </th>
                     <SortHeader
-                      label="Tidal"
-                      column="tracks_tidal"
+                      label="Tracks"
+                      column="tracks_total"
                       sort={sort}
                       dir={dir}
                       onSort={sortBy}
                       numeric
                     />
                     <SortHeader
-                      label="With file"
+                      label="On disk"
                       column="tracks_with_file"
                       sort={sort}
                       dir={dir}
@@ -196,8 +196,16 @@ export default function Playlists() {
                       numeric
                     />
                     <SortHeader
-                      label="Without file"
-                      column="tracks_without_file"
+                      label="Not downloaded"
+                      column="tracks_to_download"
+                      sort={sort}
+                      dir={dir}
+                      onSort={sortBy}
+                      numeric
+                    />
+                    <SortHeader
+                      label="File missing"
+                      column="tracks_missing"
                       sort={sort}
                       dir={dir}
                       onSort={sortBy}
@@ -266,7 +274,7 @@ function PlaylistRow({
         )}
       </td>
       <td className="tabular px-3 py-2.5 text-right">
-        {formatCount(playlist.tracks_tidal)}
+        {formatCount(playlist.tracks_total)}
       </td>
       <td className="tabular px-3 py-2.5 text-right">
         {formatCount(playlist.tracks_with_file)}
@@ -274,11 +282,19 @@ function PlaylistRow({
       <td
         className={cx(
           "tabular px-3 py-2.5 text-right",
-          playlist.tracks_without_file > 0 &&
+          playlist.tracks_to_download > 0 &&
             "font-medium text-amber-700 dark:text-amber-300",
         )}
       >
-        {formatCount(playlist.tracks_without_file)}
+        {formatCount(playlist.tracks_to_download)}
+      </td>
+      <td
+        className={cx(
+          "tabular px-3 py-2.5 text-right",
+          playlist.tracks_missing > 0 && "font-medium text-red-700 dark:text-red-400",
+        )}
+      >
+        {formatCount(playlist.tracks_missing)}
       </td>
       <td className="tabular px-3 py-2.5 text-right">
         {formatCount(playlist.tracks_in_rekordbox)}

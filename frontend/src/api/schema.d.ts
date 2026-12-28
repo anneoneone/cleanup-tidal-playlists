@@ -622,6 +622,8 @@ export interface components {
      * @description A Playlist with its Tracks.
      */
     PlaylistDetailOut: {
+      /** Files Problem */
+      files_problem?: string | null;
       /** Folder */
       folder: string[];
       /** Gone */
@@ -648,14 +650,18 @@ export interface components {
       tracks_library: number;
       /** Tracks Missing */
       tracks_missing: number;
+      /** Tracks Not In Rekordbox */
+      tracks_not_in_rekordbox: number;
       /** Tracks Tidal */
       tracks_tidal: number;
+      /** Tracks To Download */
+      tracks_to_download: number;
+      /** Tracks Total */
+      tracks_total: number;
       /** Tracks Unsynced */
       tracks_unsynced: number;
       /** Tracks With File */
       tracks_with_file: number;
-      /** Tracks Without File */
-      tracks_without_file: number;
     };
     /**
      * PlaylistLink
@@ -702,14 +708,18 @@ export interface components {
       tracks_library: number;
       /** Tracks Missing */
       tracks_missing: number;
+      /** Tracks Not In Rekordbox */
+      tracks_not_in_rekordbox: number;
       /** Tracks Tidal */
       tracks_tidal: number;
+      /** Tracks To Download */
+      tracks_to_download: number;
+      /** Tracks Total */
+      tracks_total: number;
       /** Tracks Unsynced */
       tracks_unsynced: number;
       /** Tracks With File */
       tracks_with_file: number;
-      /** Tracks Without File */
-      tracks_without_file: number;
     };
     /**
      * RunOut

@@ -22,7 +22,7 @@ from ..download.candidates import playlist_folder
 from .paths import (
     AUDIO_EXTENSIONS,
     nfc,
-    require_folder,
+    require_music_folder,
     resolve_stored_path,
     to_stored_path,
 )
@@ -78,8 +78,8 @@ def import_target(
     ``FileExistsError``.
     """
     name = check_file_name(file_name)
-    require_folder(music_folder, "Music folder")
     with db.session() as session:
+        require_music_folder(music_folder, repo.stores_music_files(session))
         playlist = session.get(Playlist, playlist_id)
         if playlist is None:
             raise LookupError(f"Playlist {playlist_id} not found")

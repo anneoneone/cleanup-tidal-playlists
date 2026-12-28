@@ -48,6 +48,21 @@ def test_folders_become_or_join_playlists(
         assert house is not None and house.tidal_id == "t1"
 
 
+def test_file_keeps_its_track_through_a_symlinked_folder(
+    db: Database, tmp_path: Path, make_mp3
+) -> None:
+    root = tmp_path / "bandcamp"
+    make_mp3(root / "P" / "A - B.mp3")
+    link = tmp_path / "link"
+    link.symlink_to(root)
+    refresh_bandcamp(db, link)  # paths stored through the symlink, as v1 did
+
+    stats = refresh_bandcamp(db, root)
+
+    assert stats.tracks_created == 0
+    assert bandcamp_flags(db, "P") == [True]
+
+
 def test_removed_files_and_folders_clear_flags(
     db: Database, tmp_path: Path, make_mp3
 ) -> None:

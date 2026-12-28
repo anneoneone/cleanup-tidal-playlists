@@ -1,9 +1,14 @@
+import json
 import sqlite3
+import unicodedata
+from contextlib import closing
 from pathlib import Path
 
 import pytest
 from sqlalchemy import select, text
 
+from cratekeeper.app import App
+from cratekeeper.backups import list_backups
 from cratekeeper.db import (
     Database,
     DatabaseError,
@@ -18,6 +23,7 @@ from cratekeeper.db import (
 )
 from cratekeeper.db import repository as repo
 from cratekeeper.db.engine import table_names
+from cratekeeper.home import Home
 
 V1_SCHEMA = Path(__file__).parent / "data" / "v1_schema.sql"
 
@@ -84,12 +90,60 @@ def test_v1_database_is_upgraded_and_keeps_rows(tmp_path: Path) -> None:
         assert run.id == 1
 
 
+def test_v1_file_paths_are_stored_in_nfc(tmp_path: Path) -> None:
+    path = tmp_path / "v1.db"
+    make_v1_database(path)
+    nfc = "Playlists/Mai ↗️/Olsvangèr - Café.mp3"
+    nfd = unicodedata.normalize("NFD", nfc)
+    assert nfd != nfc
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            "UPDATE tracks SET file_paths = ? WHERE id = 1", (json.dumps([nfd, nfc]),)
+        )
+        folder_nfd = unicodedata.normalize("NFD", "Playlists/Olsvangèr")
+        conn.execute("UPDATE playlists SET local_folder_path = ?", (folder_nfd,))
+
+    Database(path).prepare()
+
+    with sqlite3.connect(path) as conn:
+        paths = conn.execute("SELECT file_paths FROM tracks").fetchone()[0]
+        folder = conn.execute("SELECT local_folder_path FROM playlists").fetchone()[0]
+    assert json.loads(paths) == [nfc]
+    assert folder == "Playlists/Olsvangèr"
+
+
 def test_prepare_is_idempotent(tmp_path: Path) -> None:
     path = tmp_path / "v1.db"
     make_v1_database(path)
     Database(path).prepare()
     Database(path).prepare()
     assert Database(path).schema_revision() == head_revision()
+
+
+def test_app_backs_up_the_database_before_an_upgrade(tmp_path: Path) -> None:
+    home = Home(root=tmp_path / "ck").ensure()
+    make_v1_database(home.db_file)
+
+    for _ in range(2):  # the second start has nothing to upgrade
+        App.open(home).close()
+
+    (info,) = list_backups(home)
+    assert info.label == "before-upgrade"
+    copy = home.backups_dir / info.id / "cratekeeper.db"
+    with closing(sqlite3.connect(copy)) as conn:
+        version = conn.execute("SELECT version_num FROM alembic_version").fetchone()
+        assert version == ("879cb3821a06",)
+        assert conn.execute("SELECT title FROM tracks").fetchall() == [("T",)]
+
+
+def test_new_or_newer_database_needs_no_upgrade(tmp_path: Path) -> None:
+    db = Database(tmp_path / "new.db")
+    assert not db.needs_upgrade()
+    db.prepare()
+    assert not db.needs_upgrade()
+    with db.engine.begin() as conn:
+        conn.execute(text("UPDATE alembic_version SET version_num = 'from_future'"))
+    assert not db.needs_upgrade()
 
 
 def test_tables_without_version_are_refused(tmp_path: Path) -> None:

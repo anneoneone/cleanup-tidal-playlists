@@ -17,6 +17,7 @@ from cratekeeper.rekordbox.connection import (
     open_library,
     planning_copy,
 )
+from cratekeeper.rekordbox.content import ensure_artist
 from cratekeeper.rekordbox.naming import NameRules
 from cratekeeper.rekordbox.plan import DELETE_GROUP, ChangeKind, Plan
 from cratekeeper.rekordbox.planner import Planner
@@ -140,6 +141,28 @@ def kinds(plan: Plan) -> list[str]:
     return [c.kind.value for g in plan.groups for c in g.changes]
 
 
+def hold_instead(
+    world: World, name: str, path: Path, title: str, artist: Optional[str] = None
+) -> None:
+    """Make the Rekordbox playlist ``name`` hold the file ``path`` instead."""
+    rb = world.rekordbox()
+    try:
+        playlist = rb.get_playlist(Name=name, Attribute=0).one()
+        song = (
+            rb.session.query(tables.DjmdSongPlaylist)
+            .filter_by(PlaylistID=playlist.ID)
+            .one()
+        )
+        rb.remove_from_playlist(playlist, song)
+        fields: dict[str, Any] = {"Title": title}
+        if artist is not None:
+            fields["ArtistID"] = ensure_artist(rb, artist).ID
+        rb.add_to_playlist(playlist, rb.add_content(str(path), **fields))
+        commit_changes(rb)
+    finally:
+        rb.close()
+
+
 def test_new_playlist_is_created_in_its_folder_in_date_order(world: World) -> None:
     pid = world.playlist("Peak Time 🏢⬆️")
     world.track(pid, "B", "Second", datetime(2025, 2, 1))
@@ -241,6 +264,63 @@ def test_hand_added_song_is_removed_only_when_pruning(world: World) -> None:
     assert world.plan().is_empty
     world.prune = True
     assert kinds(world.plan()) == ["remove_track"]
+
+
+def test_music_folder_through_a_symlink_keeps_rekordbox_entries(
+    world: World, tmp_path: Path
+) -> None:
+    pid = world.playlist("Mix 🏢")
+    track_id = world.track(pid, "A", "One", datetime(2025, 1, 1))
+    world.apply(world.plan())
+    with world.db.session() as s:
+        track = s.get(Track, track_id)
+        assert track is not None
+        track.title = "One (Edit)"  # only the file can match now
+    link = tmp_path / "link"
+    link.symlink_to(world.music)
+    world.music = link
+
+    assert world.plan().is_empty
+
+
+def test_track_with_copies_keeps_the_copy_a_playlist_holds(world: World) -> None:
+    one = world.playlist("One 🏢")
+    two = world.playlist("Two 🏢")
+    track_id = world.track(one, "A", "Song", datetime(2025, 1, 1))
+    world.add_to_playlist(two, track_id)
+    copy = world.music / "Playlists" / f"P{two}" / "A - Song.mp3"
+    world.make_mp3(copy, title="Song", artist="A")
+    with world.db.session() as s:
+        track = s.get(Track, track_id)
+        assert track is not None
+        track.file_paths = [*(track.file_paths or []), f"Playlists/P{two}/A - Song.mp3"]
+    world.apply(world.plan())
+    hold_instead(world, "Two", copy, "Song")
+
+    changes = kinds(world.plan())
+    assert "add_track" not in changes and "remove_track" not in changes
+    assert world.songs("Two") == [(1, "A - Song")]
+
+
+@pytest.mark.parametrize(
+    ("artist", "kept"),
+    [("B & A", True), ("C", False)],  # C: a v1 title-only match to another artist
+)
+def test_playlist_keeps_another_file_of_the_same_song(
+    world: World, artist: str, kept: bool
+) -> None:
+    pid = world.playlist("Mix 🏢")
+    world.track(pid, "A", "One", datetime(2025, 1, 1))
+    world.apply(world.plan())
+    other = world.music / "Other" / f"{artist} - One.mp3"
+    world.make_mp3(other, title="One", artist=artist)
+    hold_instead(world, "Mix", other, "One", artist)
+
+    changes = kinds(world.plan())
+    if kept:
+        assert "add_track" not in changes and "remove_track" not in changes
+    else:
+        assert changes == ["remove_track", "add_track"]
 
 
 def test_vanished_playlist_goes_to_unselected_delete_group(world: World) -> None:
@@ -349,6 +429,10 @@ def test_missing_folders_stop_planning(world: World, tmp_path: Path) -> None:
         world.plan()
     world.music = tmp_path / "unplugged-music"
     with pytest.raises(FolderMissingError, match="Music folder"):
+        world.plan()
+    world.music = tmp_path / "empty-music"
+    world.music.mkdir()
+    with pytest.raises(FolderMissingError, match="has no Playlists folder"):
         world.plan()
 
 

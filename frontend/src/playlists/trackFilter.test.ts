@@ -76,12 +76,13 @@ describe("matchesTrack", () => {
     expect(only({ source: "none" })).toEqual([4]);
   });
 
-  it("filters by status", () => {
+  it("filters by status; Download and Rekordbox states don't overlap", () => {
+    expect(only({ state: "on_disk" })).toEqual([1, 5]);
     expect(only({ state: "to_download" })).toEqual([3]);
     expect(only({ state: "missing" })).toEqual([2]);
     expect(only({ state: "unsynced" })).toEqual([4]);
     expect(only({ state: "not_in_rekordbox" })).toEqual([3, 5]);
-    expect(only({ state: "in_rekordbox" })).toEqual([1, 2, 4]);
+    expect(only({ state: "in_rekordbox" })).toEqual([1, 2]);
   });
 
   it("filters by USB stick; 'not on' only counts tracks still in a Source", () => {

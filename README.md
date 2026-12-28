@@ -104,9 +104,11 @@ the deletion group), `--full` (fetch every Tidal playlist again), `--allow-shrin
   one.
 - A full Backup (Cratekeeper's database plus Rekordbox's `master.db`, `local.db`
   and `masterPlaylists6.xml`) is taken before every Apply; a database Backup before
-  every Refresh.
-- If the Music folder or the Bandcamp folder is missing (drive unplugged),
-  Cratekeeper stops instead of treating the files as deleted.
+  every Refresh, before a new version changes the database, and before
+  `migrate --force` replaces it.
+- If the Music folder or the Bandcamp folder is missing (drive unplugged), or the
+  Music folder has no `Playlists` folder, Cratekeeper stops instead of treating the
+  files as deleted.
 - Deleting Rekordbox playlists is its own group in the Plan and is off by default.
 - Cratekeeper never deletes or renames your audio files.
 
@@ -118,7 +120,7 @@ folder.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `music_folder` | `~/Music/Tidal/mp3` | Folder with one sub-folder per playlist under `Playlists/` |
+| `music_folder` | `~/Music/Tidal/mp3` | Folder that holds `Playlists/` (one sub-folder per playlist), not `Playlists/` itself |
 | `bandcamp_folder` | – | Folder with one sub-folder per Bandcamp playlist |
 | `rekordbox_db` | auto | Rekordbox `master.db` |
 | `tag_mapping` | built-in | Playlist tag mapping file (emoji → tag, folders) |

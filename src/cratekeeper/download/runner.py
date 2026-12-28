@@ -15,7 +15,7 @@ from ..db import repository as repo
 from ..db.engine import Database
 from ..db.models import DownloadStatus, Playlist, Track
 from ..jobs import JobContext
-from ..music.paths import require_folder, to_stored_path
+from ..music.paths import require_music_folder, to_stored_path
 from .candidates import DownloadCandidate, find_candidates
 from .tidal_dl import DownloadError, TrackUnavailableError, downloader_available
 
@@ -62,8 +62,8 @@ def run_downloads(
 ) -> DownloadStats:
     """Download every Tidal track that has no file yet."""
     stats = DownloadStats()
-    require_folder(music_folder, "Music folder")
     with db.session() as session:
+        require_music_folder(music_folder, repo.stores_music_files(session))
         candidates = find_candidates(session, music_folder, playlist_name)
     stats.candidates = len(candidates)
     if not candidates:

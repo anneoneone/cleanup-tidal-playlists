@@ -15,6 +15,7 @@ import logging
 import os
 import shutil
 import sqlite3
+import sys
 from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -23,6 +24,7 @@ from typing import Any, Optional
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
+from .backups import create_backup
 from .db.engine import Database
 from .db.models import Playlist, PlaylistTrack, Track
 from .home import Home
@@ -77,19 +79,24 @@ def migrate(
     tidal_session: Optional[Path] = None,
     force: bool = False,
 ) -> MigrateReport:
-    """Import v1 into ``home``."""
+    """Import v1 into ``home``.
+
+    With ``force`` it replaces a database that has data, after a Backup of it.
+    """
     v1_db = v1_db or v1_db_path()
     if not v1_db.is_file():
         raise MigrateError(f"No v1 database at {v1_db}")
     home.ensure()
-    if home.db_file.exists() and not force and _has_playlists(home.db_file):
-        raise MigrateError(
-            f"{home.db_file} already has data. Use --force to replace it."
-        )
+    report = MigrateReport(database=str(home.db_file))
+    if home.db_file.exists() and _has_playlists(home.db_file):
+        if not force:
+            raise MigrateError(
+                f"{home.db_file} already has data. Use --force to replace it."
+            )
+        report.notes.append(f"Old database saved as Backup {_backup(home)}")
     for suffix in ("", "-wal", "-shm"):
         Path(f"{home.db_file}{suffix}").unlink(missing_ok=True)
 
-    report = MigrateReport(database=str(home.db_file))
     source_url = f"file:{v1_db}?mode=ro"
     with (
         closing(sqlite3.connect(source_url, uri=True)) as source,
@@ -134,6 +141,19 @@ def migrate(
         "before renaming playlists on Tidal."
     )
     return report
+
+
+def _backup(home: Home) -> str:
+    """Back up the current database and return the Backup's ID."""
+    db = Database(home.db_file)
+    try:
+        # Remove no old Backups here; the next sync does, with the user's settings
+        keep = sys.maxsize
+        return create_backup(
+            home, db, "before-migrate", keep_full=keep, keep_db=keep
+        ).id
+    finally:
+        db.dispose()
 
 
 def _has_playlists(path: Path) -> bool:

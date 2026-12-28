@@ -100,13 +100,17 @@ class PlaylistOut(BaseModel):
     folder: list[str]
     rekordbox_name: str
     in_rekordbox: bool
+    # Counts match the track filters of the UI. Download and Rekordbox counts don't
+    # overlap; "to download" and "not in Rekordbox" only count tracks with a Source.
+    tracks_total: int
     tracks_tidal: int
     tracks_bandcamp: int
     tracks_library: int
     tracks_with_file: int
-    tracks_without_file: int
+    tracks_to_download: int
     tracks_missing: int
     tracks_in_rekordbox: int
+    tracks_not_in_rekordbox: int
     tracks_unsynced: int
     last_synced_at: Optional[datetime] = None
 
@@ -146,6 +150,9 @@ class PlaylistDetailOut(PlaylistOut):
     """A Playlist with its Tracks."""
 
     tracks: list[TrackOut]
+    # Set when files can't be checked on disk; file states then come from the
+    # last refresh.
+    files_problem: Optional[str] = None
 
 
 class ImportedTrackOut(BaseModel):

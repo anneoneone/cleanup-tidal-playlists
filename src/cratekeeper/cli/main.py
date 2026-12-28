@@ -300,7 +300,11 @@ def login_command(obj: dict[str, Any]) -> None:
     type=click.Path(path_type=Path, exists=True),
     help="Playlist tag mapping to use instead of the built-in one.",
 )
-@click.option("--force", is_flag=True, help="Replace an existing Cratekeeper database.")
+@click.option(
+    "--force",
+    is_flag=True,
+    help="Replace an existing Cratekeeper database, after a Backup of it.",
+)
 @click.pass_obj
 def migrate_command(
     obj: dict[str, Any],

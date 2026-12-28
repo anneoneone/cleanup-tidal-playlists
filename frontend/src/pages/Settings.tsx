@@ -132,7 +132,7 @@ function SettingsEditor({ data }: { data: SettingsOut }) {
           {path(
             "music_folder",
             "Music folder",
-            "Audio files for Tidal tracks, one sub-folder per Playlist.",
+            "The folder that holds the Playlists folder, not the Playlists folder itself.",
           )}
           {path(
             "bandcamp_folder",

@@ -9,19 +9,20 @@ stay as they are.
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
+from typing import Optional, cast
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from ..db import repository as repo
 from ..db.engine import Database
-from ..db.models import Playlist, PlaylistSource, PlaylistTrack
+from ..db.models import Playlist, PlaylistSource, PlaylistTrack, Track
 from ..jobs import JobContext
 from ..music.metadata import read_file_tags
-from ..music.paths import list_audio_files, name_key, nfc
+from ..music.paths import file_key, list_audio_files, name_key, nfc
 from ..music.tracks import file_time, new_file_track
 
 logger = logging.getLogger(__name__)
@@ -66,12 +67,14 @@ def refresh_bandcamp(
     if playlist_name is not None:
         folders = [f for f in folders if name_key(f.name) == name_key(playlist_name)]
 
+    with db.session() as session:
+        by_file = _tracks_by_file(session)
     for index, folder in enumerate(folders, start=1):
         if ctx is not None:
             ctx.check_cancelled()
             ctx.progress(index, len(folders), folder.name)
         with db.session() as session:
-            _refresh_folder(session, folder, stats)
+            _refresh_folder(session, folder, by_file, stats)
         stats.folders += 1
 
     if playlist_name is None:
@@ -80,8 +83,29 @@ def refresh_bandcamp(
     return stats
 
 
+def _tracks_by_file(session: Session) -> dict[str, int]:
+    """Map the file key of every absolute stored path to its oldest track.
+
+    So a file stays with its track when the Bandcamp folder setting changes between a
+    symlink and the real folder.
+    """
+    stmt = text(
+        "SELECT tracks.id, f.value FROM tracks, json_each(tracks.file_paths) AS f "
+        "ORDER BY tracks.id"
+    )
+    found: dict[str, int] = {}
+    rows = cast(Iterable[tuple[int, str]], session.execute(stmt))
+    for track_id, raw in rows:
+        if Path(raw).is_absolute():
+            found.setdefault(file_key(raw), track_id)
+    return found
+
+
 def _refresh_folder(
-    session: Session, folder: Path, stats: BandcampRefreshStats
+    session: Session,
+    folder: Path,
+    by_file: dict[str, int],
+    stats: BandcampRefreshStats,
 ) -> None:
     playlist = repo.playlist_by_name(session, folder.name)
     if playlist is None:
@@ -98,11 +122,18 @@ def _refresh_folder(
     for path in list_audio_files(folder, recursive=True):
         stats.files += 1
         stored = nfc(str(path))
-        track = repo.track_by_stored_path(session, stored)
+        key = file_key(path)
+        known = by_file.get(key)
+        track = (
+            session.get(Track, known)
+            if known is not None
+            else repo.track_by_stored_path(session, stored)
+        )
         if track is None:
             track = new_file_track(path, stored, read_file_tags(path))
             session.add(track)
             session.flush()
+            by_file[key] = track.id
             stats.tracks_created += 1
         is_new_row = track.id not in rows
         row = repo.ensure_row(session, rows, playlist, track)

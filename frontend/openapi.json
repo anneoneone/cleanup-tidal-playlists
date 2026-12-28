@@ -671,6 +671,17 @@
       "PlaylistDetailOut": {
         "description": "A Playlist with its Tracks.",
         "properties": {
+          "files_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Files Problem"
+          },
           "folder": {
             "items": {
               "type": "string"
@@ -745,8 +756,20 @@
             "title": "Tracks Missing",
             "type": "integer"
           },
+          "tracks_not_in_rekordbox": {
+            "title": "Tracks Not In Rekordbox",
+            "type": "integer"
+          },
           "tracks_tidal": {
             "title": "Tracks Tidal",
+            "type": "integer"
+          },
+          "tracks_to_download": {
+            "title": "Tracks To Download",
+            "type": "integer"
+          },
+          "tracks_total": {
+            "title": "Tracks Total",
             "type": "integer"
           },
           "tracks_unsynced": {
@@ -755,10 +778,6 @@
           },
           "tracks_with_file": {
             "title": "Tracks With File",
-            "type": "integer"
-          },
-          "tracks_without_file": {
-            "title": "Tracks Without File",
             "type": "integer"
           }
         },
@@ -770,13 +789,15 @@
           "folder",
           "rekordbox_name",
           "in_rekordbox",
+          "tracks_total",
           "tracks_tidal",
           "tracks_bandcamp",
           "tracks_library",
           "tracks_with_file",
-          "tracks_without_file",
+          "tracks_to_download",
           "tracks_missing",
           "tracks_in_rekordbox",
+          "tracks_not_in_rekordbox",
           "tracks_unsynced",
           "tracks"
         ],
@@ -888,8 +909,20 @@
             "title": "Tracks Missing",
             "type": "integer"
           },
+          "tracks_not_in_rekordbox": {
+            "title": "Tracks Not In Rekordbox",
+            "type": "integer"
+          },
           "tracks_tidal": {
             "title": "Tracks Tidal",
+            "type": "integer"
+          },
+          "tracks_to_download": {
+            "title": "Tracks To Download",
+            "type": "integer"
+          },
+          "tracks_total": {
+            "title": "Tracks Total",
             "type": "integer"
           },
           "tracks_unsynced": {
@@ -898,10 +931,6 @@
           },
           "tracks_with_file": {
             "title": "Tracks With File",
-            "type": "integer"
-          },
-          "tracks_without_file": {
-            "title": "Tracks Without File",
             "type": "integer"
           }
         },
@@ -913,13 +942,15 @@
           "folder",
           "rekordbox_name",
           "in_rekordbox",
+          "tracks_total",
           "tracks_tidal",
           "tracks_bandcamp",
           "tracks_library",
           "tracks_with_file",
-          "tracks_without_file",
+          "tracks_to_download",
           "tracks_missing",
           "tracks_in_rekordbox",
+          "tracks_not_in_rekordbox",
           "tracks_unsynced"
         ],
         "title": "PlaylistOut",

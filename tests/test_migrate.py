@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+import cratekeeper.migrate as migrate_module
+from cratekeeper.backups import list_backups
 from cratekeeper.db import Database, Playlist, PlaylistTrack, Track, head_revision
 from cratekeeper.home import Home
 from cratekeeper.migrate import MigrateError, migrate
@@ -101,6 +103,50 @@ def test_migrate_refuses_existing_data_unless_forced(v1: Path) -> None:
     with pytest.raises(MigrateError, match="--force"):
         migrate(home)
     assert migrate(home, force=True).playlists == 1
+
+
+def add_playlist(home: Home, name: str) -> None:
+    db = Database(home.db_file)
+    with db.session() as s:
+        s.add(Playlist(name=name))
+    db.dispose()
+
+
+def playlist_names(path: Path) -> set[str]:
+    with closing(sqlite3.connect(path)) as conn:
+        return {name for (name,) in conn.execute("SELECT name FROM playlists")}
+
+
+def test_forced_migrate_backs_up_the_replaced_database(v1: Path) -> None:
+    home = Home.resolve()
+    migrate(home)
+    assert list_backups(home) == []  # nothing was replaced
+    add_playlist(home, "Only here")
+
+    report = migrate(home, force=True)
+
+    (info,) = list_backups(home)
+    assert info.label == "before-migrate"
+    assert any(info.id in note for note in report.notes)
+    copy = home.backups_dir / info.id / "cratekeeper.db"
+    assert playlist_names(copy) == {"House", "Only here"}
+    assert playlist_names(home.db_file) == {"House"}
+
+
+def test_forced_migrate_keeps_the_database_when_the_backup_fails(
+    v1: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = Home.resolve()
+    migrate(home)
+    add_playlist(home, "Only here")
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(migrate_module, "create_backup", fail)
+    with pytest.raises(OSError, match="No space left"):
+        migrate(home, force=True)
+    assert playlist_names(home.db_file) == {"House", "Only here"}
 
 
 def test_migrate_needs_v1_database(tmp_path: Path) -> None:

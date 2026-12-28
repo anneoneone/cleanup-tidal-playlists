@@ -117,6 +117,21 @@ def test_start_folder_falls_back(
         assert fake.argv[1] == ""
 
 
+def test_playlists_folder_is_no_music_folder(
+    client: TestClient, fake: FakeOsascript, tmp_path: Path
+) -> None:
+    music = tmp_path / "mp3"
+    (music / "Playlists" / "Peak").mkdir(parents=True)
+    fake.stdout = f"{music / 'Playlists'}/\n"
+
+    response = client.post(URL, json={"field": "music_folder"}, headers=HEADERS)
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["msg"].endswith(str(music))
+    # The Bandcamp folder is a folder of Playlist folders
+    response = client.post(URL, json={"field": "bandcamp_folder"}, headers=HEADERS)
+    assert response.json() == {"path": str(music / "Playlists")}
+
+
 def test_cancel_returns_null(client: TestClient, fake: FakeOsascript) -> None:
     fake.returncode = 1
     fake.stderr = "0:120: execution error: User canceled. (-128)\n"

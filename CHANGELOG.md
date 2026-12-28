@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A Music folder set to its `Playlists` folder made every file look deleted: a sync
+  dropped Library tracks and downloaded files again into `Playlists/Playlists`.
+  Settings now refuse it, and refresh, Plan, download and import stop when the
+  Music folder has no `Playlists` folder
+- Playlist counts used stored paths while the track rows checked the disk, so they
+  disagreed. Counts are now grouped like the columns (Source, Download, Rekordbox),
+  don't overlap, and show their tracks when clicked
+- The Plan replaced Rekordbox entries it could not match by path: through a
+  symlinked folder (`~/Music/DJing` → another drive), or when a track has copies
+  in several Playlist folders. It now compares real paths, keeps what the
+  Rekordbox playlist already holds (also the same song as another file), and so
+  no longer imports the same file twice
+- A changed Bandcamp folder setting (symlink or real path) made every Bandcamp
+  file a new track
+- v1 file paths in NFD gave a file two owners; they are now stored in NFC
+- A new version changed the database at its first start without a Backup. It now
+  takes a database Backup first
+- `cratekeeper migrate --force` deleted the current database without a Backup. It
+  now takes one first and prints its ID
+
 ## [2.0.0] - Cratekeeper
 
 `tidal-cleanup` is now **Cratekeeper**. The command is `cratekeeper`; data moves to

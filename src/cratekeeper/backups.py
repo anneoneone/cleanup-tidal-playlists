@@ -2,8 +2,9 @@
 
 A full Backup (before every Apply) holds the database and Rekordbox's
 ``master.db`` (+ ``-wal``/``-shm``), ``local.db`` and ``masterPlaylists6.xml``.
-A database-only Backup is taken before every Refresh. Both kinds have their own
-retention, so frequent database Backups never push out the last library copy.
+A database-only Backup is taken before every Refresh, and before the database is
+upgraded or replaced. Both kinds have their own retention, so frequent database
+Backups never push out the last library copy.
 """
 
 from __future__ import annotations

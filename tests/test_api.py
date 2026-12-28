@@ -76,6 +76,74 @@ def test_status_lists_checks_and_counts(client: TestClient) -> None:
     assert body["current_job"] is None
 
 
+COUNTS = (
+    "tracks_total",
+    "tracks_with_file",
+    "tracks_to_download",
+    "tracks_missing",
+    "tracks_in_rekordbox",
+    "tracks_not_in_rekordbox",
+)
+
+
+def playlist_named(client: TestClient, name: str) -> dict[str, Any]:
+    return next(p for p in client.get("/api/playlists").json() if p["name"] == name)
+
+
+def test_playlist_counts_follow_the_files_on_disk(
+    client: TestClient, core: App
+) -> None:
+    offline_sync(client, core)
+    peak = playlist_named(client, "Peak 🏢")
+    with core.db.session() as s:
+        for row in s.scalars(
+            select(PlaylistTrack).where(PlaylistTrack.playlist_id == peak["id"])
+        ):
+            row.in_rekordbox = True
+    (core.settings.music_folder / "Playlists" / "Peak 🏢" / "A - One.mp3").unlink()
+
+    detail = client.get(f"/api/playlists/{peak['id']}").json()
+    for body in (playlist_named(client, "Peak 🏢"), detail):
+        assert [body[key] for key in COUNTS] == [1, 0, 0, 1, 1, 0]
+    assert detail["tracks"][0]["download"] == "missing"
+    assert detail["files_problem"] is None
+
+
+def test_music_folder_without_playlists_folder_keeps_stored_files(
+    client: TestClient, core: App
+) -> None:
+    offline_sync(client, core)
+    music = core.settings.music_folder
+    (music / "Playlists").rename(music / "Moved")
+
+    checks = client.get("/api/status").json()["checks"]
+    check = next(c for c in checks if c["key"] == "music_folder")
+    assert check["ok"] is False and "has no Playlists folder" in check["detail"]
+    peak = playlist_named(client, "Peak 🏢")
+    assert peak["tracks_with_file"] == 1
+    detail = client.get(f"/api/playlists/{peak['id']}").json()
+    assert "has no Playlists folder" in detail["files_problem"]
+    assert detail["tracks"][0]["download"] == "present"
+    assert detail["tracks"][0]["file_path"] == "Playlists/Peak 🏢/A - One.mp3"
+
+
+def test_settings_refuse_the_playlists_folder_as_music_folder(
+    client: TestClient, core: App
+) -> None:
+    music = core.settings.music_folder
+    before = core.home.config_file.read_text()
+    response = client.put(
+        "/api/settings",
+        json={"music_folder": str(music / "Playlists")},
+        headers=HEADERS,
+    )
+    assert response.status_code == 422
+    [error] = response.json()["detail"]
+    assert error["loc"] == ["music_folder"]
+    assert error["msg"].endswith(f"Choose the folder that holds it: {music}")
+    assert core.home.config_file.read_text() == before
+
+
 def test_sync_plan_apply_flow(client: TestClient, core: App) -> None:
     run_id = offline_sync(client, core)
 
