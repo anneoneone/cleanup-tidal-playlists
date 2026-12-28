@@ -1,4 +1,4 @@
-"""Which Tidal tracks need a Download, and into which folder."""
+"""Which Tidal tracks and album tracks need a Download, and into which folder."""
 
 from __future__ import annotations
 
@@ -11,10 +11,18 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import repository as repo
-from ..db.models import Playlist, PlaylistTrack, Track
-from ..music.paths import PLAYLISTS_DIR, first_existing_file, nfc
+from ..db.models import Album, AlbumTrack, Playlist, PlaylistTrack, Track
+from ..music.paths import (
+    AUDIO_EXTENSIONS,
+    PLAYLISTS_DIR,
+    first_existing_file,
+    nfc,
+    safe_name,
+    to_stored_path,
+)
 
 _UNSAFE = re.compile(r"[/:\x00]")
+STEM_BYTES = 80  # keeps paths on the Player short enough (see tidal/albums.py)
 
 
 @dataclass(frozen=True)
@@ -28,6 +36,18 @@ class DownloadCandidate:
     playlist_id: int
     playlist_name: str
     folder: str  # stored form, relative to the Music folder
+
+
+@dataclass(frozen=True)
+class AlbumCandidate:
+    """One album track without a file."""
+
+    track_id: int
+    tidal_id: str
+    artist: str
+    title: str
+    folder: str  # stored form, relative to the Music folder
+    stem: str  # file name without extension
 
 
 def folder_name(playlist_name: str) -> str:
@@ -83,3 +103,45 @@ def find_candidates(
             )
         )
     return result
+
+
+def find_album_candidates(session: Session, music_folder: Path) -> list[AlbumCandidate]:
+    """Return tracks of saved albums that have no file.
+
+    A file that is already in the album folder is recorded instead, so restoring an
+    older Backup does not download it again.
+    """
+    stmt = (
+        select(Album)
+        .where(Album.in_tidal.is_(True))
+        .order_by(Album.artist, Album.year, Album.title)
+    )
+    result: list[AlbumCandidate] = []
+    for album in session.scalars(stmt):
+        several_volumes = any(track.volume_number > 1 for track in album.tracks)
+        for track in album.tracks:
+            stem = album_file_stem(track, several_volumes)
+            paths = [f"{album.folder}/{stem}{ext}" for ext in AUDIO_EXTENSIONS]
+            if track.file_path:
+                paths.insert(0, track.file_path)
+            found = first_existing_file(paths, music_folder)
+            if found is not None:
+                track.file_path = to_stored_path(found, music_folder)
+            elif not track.tidal_unavailable:
+                result.append(
+                    AlbumCandidate(
+                        track_id=track.id,
+                        tidal_id=track.tidal_id,
+                        artist=track.artist,
+                        title=track.title,
+                        folder=album.folder,
+                        stem=stem,
+                    )
+                )
+    return result
+
+
+def album_file_stem(track: AlbumTrack, several_volumes: bool) -> str:
+    """Return ``03 - Title``, or ``2-03 - Title`` when the album has more volumes."""
+    volume = f"{track.volume_number}-" if several_volumes else ""
+    return safe_name(f"{volume}{track.track_number:02d} - {track.title}", STEM_BYTES)

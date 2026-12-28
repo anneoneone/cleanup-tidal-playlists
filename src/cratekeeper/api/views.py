@@ -17,6 +17,7 @@ from ..app import App
 from ..backups import BackupInfo
 from ..db import repository as repo
 from ..db.models import (
+    Album,
     Playlist,
     PlaylistTrack,
     Run,
@@ -29,12 +30,19 @@ from ..db.models import (
 from ..download.tidal_dl import downloader_available
 from ..jobs import Job
 from ..migrate import v1_db_path
-from ..music.paths import first_existing_file, music_folder_problem
+from ..music.paths import (
+    first_existing_file,
+    music_folder_problem,
+    resolve_stored_path,
+)
+from ..player import PlayerCopyStats, album_file_on_player, player_problem
 from ..rekordbox.connection import RekordboxError, rekordbox_running
 from ..rekordbox.naming import NameRules, added_date
 from ..rekordbox.planner import is_vanished
 from ..sticks import scan
 from .schemas import (
+    AlbumOut,
+    AlbumsOut,
     BackupOut,
     Check,
     JobOut,
@@ -80,11 +88,13 @@ def job_out(job: Job) -> JobOut:
 
 
 def job_result(result: Any) -> Optional[dict[str, Any]]:
-    """Summarize what a job returned (sync, apply or restore)."""
+    """Summarize what a job returned (sync, apply, restore or album copy)."""
     if result is None:
         return None
     if isinstance(result, BackupInfo):
         return {"backup": result.id}
+    if isinstance(result, PlayerCopyStats):
+        return asdict(result)
     data: dict[str, Any] = {"run_id": getattr(result, "run_id", None)}
     apply_result = getattr(result, "result", None)
     if apply_result is not None:
@@ -399,6 +409,43 @@ def playlist_detail_out(app: App, playlist_id: int) -> Optional[PlaylistDetailOu
         return PlaylistDetailOut(
             **base.model_dump(), tracks=tracks, files_problem=files.problem
         )
+
+
+def albums_out(app: App) -> AlbumsOut:
+    """Return all albums, sorted by artist and year."""
+    music_folder, player = app.settings.music_folder, app.settings.player_folder
+    problem = player_problem(player)
+    albums = []
+    with app.db.session() as session:
+        for album in session.scalars(
+            select(Album).order_by(func.lower(Album.artist), Album.year, Album.title)
+        ):
+            files = [track.file_path for track in album.tracks if track.file_path]
+            on_player = 0
+            if player is not None and problem is None:
+                on_player = sum(
+                    album_file_on_player(player, path).is_file() for path in files
+                )
+            albums.append(
+                AlbumOut(
+                    id=album.id,
+                    title=album.title,
+                    artist=album.artist,
+                    year=album.year,
+                    saved=album.in_tidal,
+                    folder=album.folder,
+                    tracks_total=album.num_tracks,
+                    tracks_with_file=sum(
+                        resolve_stored_path(path, music_folder).is_file()
+                        for path in files
+                    ),
+                    tracks_unavailable=sum(
+                        track.tidal_unavailable for track in album.tracks
+                    ),
+                    tracks_on_player=on_player,
+                )
+            )
+    return AlbumsOut(albums=albums, player_problem=problem)
 
 
 def _sticks_by_track(

@@ -30,7 +30,7 @@ export default function Settings() {
     <>
       <PageHeader
         title="Settings"
-        description="Folders, downloads, backups and the Playlist tag mapping."
+        description="Folders, Player, downloads, backups and the Playlist tag mapping."
       />
       <div className="space-y-6">
         {settings.isPending && <Loading />}
@@ -163,6 +163,17 @@ function SettingsEditor({ data }: { data: SettingsOut }) {
             <dd className="break-all">{data.tag_mapping_in_use}</dd>
           </div>
         </dl>
+      </Card>
+
+      <Card title="Player">
+        <div className="grid gap-5 md:grid-cols-2">
+          {path(
+            "player_folder",
+            "Player folder",
+            "Optional. The drive of a music player with Rockbox. Albums are copied to its Music/Artists folder.",
+            "Not used",
+          )}
+        </div>
       </Card>
 
       <Card title="Downloads">

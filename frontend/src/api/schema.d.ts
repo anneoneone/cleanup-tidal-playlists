@@ -4,6 +4,43 @@
  */
 
 export interface paths {
+  "/api/albums": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Albums */
+    get: operations["get_albums_api_albums_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/albums/copy": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Post Copy Albums
+     * @description Copy the files of saved albums that the Player does not have yet.
+     */
+    post: operations["post_copy_albums_api_albums_copy_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/auth/tidal": {
     parameters: {
       query?: never;
@@ -375,6 +412,44 @@ export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
     /**
+     * AlbumOut
+     * @description A saved album on the Artists page.
+     *
+     *     Files are checked on disk and on the Player.
+     */
+    AlbumOut: {
+      /** Artist */
+      artist: string;
+      /** Folder */
+      folder: string;
+      /** Id */
+      id: number;
+      /** Saved */
+      saved: boolean;
+      /** Title */
+      title: string;
+      /** Tracks On Player */
+      tracks_on_player: number;
+      /** Tracks Total */
+      tracks_total: number;
+      /** Tracks Unavailable */
+      tracks_unavailable: number;
+      /** Tracks With File */
+      tracks_with_file: number;
+      /** Year */
+      year?: number | null;
+    };
+    /**
+     * AlbumsOut
+     * @description All albums, and why nothing can be copied to the Player (if so).
+     */
+    AlbumsOut: {
+      /** Albums */
+      albums: components["schemas"]["AlbumOut"][];
+      /** Player Problem */
+      player_problem?: string | null;
+    };
+    /**
      * ApplyIn
      * @description Which Plan groups to apply.
      */
@@ -531,7 +606,12 @@ export interface components {
        * Field
        * @enum {string}
        */
-      field: "music_folder" | "bandcamp_folder" | "rekordbox_db" | "tag_mapping";
+      field:
+        | "music_folder"
+        | "bandcamp_folder"
+        | "rekordbox_db"
+        | "tag_mapping"
+        | "player_folder";
       /** Start */
       start?: string | null;
     };
@@ -973,6 +1053,46 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  get_albums_api_albums_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AlbumsOut"];
+        };
+      };
+    };
+  };
+  post_copy_albums_api_albums_copy_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["JobOut"];
+        };
+      };
+    };
+  };
   get_tidal_login_api_auth_tidal_get: {
     parameters: {
       query?: never;

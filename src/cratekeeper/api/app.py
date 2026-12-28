@@ -38,10 +38,12 @@ from ..pipeline import (
     restore,
     sync,
 )
+from ..player import copy_albums
 from ..settings import Settings
 from ..sticks import scan
 from .picker import InvalidPickError, PickerBusyError, PickerError, pick_path
 from .schemas import (
+    AlbumsOut,
     ApplyIn,
     BackupOut,
     CancelOut,
@@ -62,6 +64,7 @@ from .schemas import (
 )
 from .security import LocalOnlyGuard
 from .views import (
+    albums_out,
     backup_out,
     job_out,
     playlist_detail_out,
@@ -173,6 +176,23 @@ def _router() -> APIRouter:  # noqa: C901 - one place lists every route
                     _import_file, core, playlist_id, name, upload
                 )
         return ImportedTrackOut(**asdict(imported))
+
+    @router.get("/albums", response_model=AlbumsOut)
+    def get_albums(core: Core) -> AlbumsOut:
+        return albums_out(core)
+
+    @router.post("/albums/copy", response_model=JobOut, status_code=202)
+    def post_copy_albums(core: Core) -> JobOut:
+        """Copy the files of saved albums that the Player does not have yet."""
+        settings = core.settings
+        return _start(
+            core,
+            "player",
+            "Copy albums to the Player",
+            lambda ctx: copy_albums(
+                core.db, settings.music_folder, settings.player_folder, ctx
+            ),
+        )
 
     @router.post("/sync", response_model=JobOut, status_code=202)
     def post_sync(core: Core, body: SyncIn) -> JobOut:

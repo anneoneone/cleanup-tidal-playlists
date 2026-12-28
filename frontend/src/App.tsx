@@ -1,5 +1,6 @@
 import { Route, Routes } from "react-router";
 import { Layout } from "./components/Layout";
+import Artists from "./pages/Artists";
 import Backups from "./pages/Backups";
 import Dashboard from "./pages/Dashboard";
 import History from "./pages/History";
@@ -20,6 +21,7 @@ export default function App() {
         <Route path="plans/:runId" element={<PlanPage />} />
         <Route path="playlists" element={<Playlists />} />
         <Route path="playlists/:playlistId" element={<PlaylistDetail />} />
+        <Route path="artists" element={<Artists />} />
         <Route path="history" element={<History />} />
         <Route path="history/:runId" element={<RunDetail />} />
         <Route path="backups" element={<Backups />} />

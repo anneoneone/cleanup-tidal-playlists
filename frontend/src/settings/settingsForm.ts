@@ -7,6 +7,7 @@ export interface SettingsForm {
   bandcamp_folder: string;
   rekordbox_db: string;
   tag_mapping: string;
+  player_folder: string;
   target_format: string;
   ffmpeg_quality: string;
   download_quality: string;
@@ -24,11 +25,13 @@ const TEXT_FIELDS = [
   "bandcamp_folder",
   "rekordbox_db",
   "tag_mapping",
+  "player_folder",
 ] as const;
 const OPTIONAL_TEXT = new Set<SettingsField>([
   "bandcamp_folder",
   "rekordbox_db",
   "tag_mapping",
+  "player_folder",
 ]);
 const NUMBER_FIELDS = [
   "ffmpeg_quality",
@@ -50,6 +53,7 @@ export function toForm(values: Record<string, unknown>): SettingsForm {
     bandcamp_folder: text(values.bandcamp_folder),
     rekordbox_db: text(values.rekordbox_db),
     tag_mapping: text(values.tag_mapping),
+    player_folder: text(values.player_folder),
     target_format: text(values.target_format, TARGET_FORMATS[0]),
     ffmpeg_quality: text(values.ffmpeg_quality, "2"),
     download_quality: text(values.download_quality, "LOSSLESS"),

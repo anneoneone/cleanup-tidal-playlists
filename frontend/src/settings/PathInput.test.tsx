@@ -116,6 +116,7 @@ describe("Settings path pickers", () => {
       bandcamp_folder: null,
       rekordbox_db: null,
       tag_mapping: null,
+      player_folder: null,
       target_format: "mp3",
       ffmpeg_quality: 2,
       download_quality: "LOSSLESS",
@@ -151,6 +152,7 @@ describe("Settings path pickers", () => {
       "Bandcamp folder",
       "Rekordbox library",
       "Playlist tag mapping file",
+      "Player folder",
     ]) {
       expect(
         await screen.findByRole("button", { name: `Choose ${label}` }),

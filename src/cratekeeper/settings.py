@@ -36,6 +36,7 @@ class Settings(BaseModel):
     bandcamp_folder: Optional[Path] = None
     rekordbox_db: Optional[Path] = None
     tag_mapping: Optional[Path] = None
+    player_folder: Optional[Path] = None
     target_format: Literal["mp3", "flac", "m4a", "aiff", "wav"] = "mp3"
     ffmpeg_quality: int = Field(default=2, ge=0, le=9)
     download_quality: DownloadQuality = "LOSSLESS"
@@ -44,7 +45,13 @@ class Settings(BaseModel):
     backups_keep_db: int = Field(default=10, ge=1)
     port: int = Field(default=8765, ge=1024, le=65535)
 
-    @field_validator("music_folder", "bandcamp_folder", "rekordbox_db", "tag_mapping")
+    @field_validator(
+        "music_folder",
+        "bandcamp_folder",
+        "rekordbox_db",
+        "tag_mapping",
+        "player_folder",
+    )
     @classmethod
     def _expand_user(cls, value: Optional[Path]) -> Optional[Path]:
         return value.expanduser() if value is not None else None

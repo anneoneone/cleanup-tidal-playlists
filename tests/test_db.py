@@ -81,6 +81,8 @@ def test_v1_database_is_upgraded_and_keeps_rows(tmp_path: Path) -> None:
         "stick_tracks",
         "stick_playlists",
         "stick_playlist_tracks",
+        "albums",
+        "album_tracks",
     } <= set(table_names(db.engine))
     with db.session() as session:
         row = session.scalars(select(PlaylistTrack)).one()

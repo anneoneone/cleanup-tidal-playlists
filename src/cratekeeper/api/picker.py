@@ -15,7 +15,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Optional
 
-PickField = Literal["music_folder", "bandcamp_folder", "rekordbox_db", "tag_mapping"]
+PickField = Literal[
+    "music_folder",
+    "bandcamp_folder",
+    "rekordbox_db",
+    "tag_mapping",
+    "player_folder",
+]
 
 # The dialog blocks one server thread; close it after this many seconds.
 TIMEOUT_SECONDS = 600
@@ -40,6 +46,7 @@ TARGETS: dict[PickField, PickTarget] = {
     "tag_mapping": PickTarget(
         "file", "Choose the Playlist tag mapping file", ("json",)
     ),
+    "player_folder": PickTarget("folder", "Choose the Player (the drive itself)"),
 }
 
 _lock = threading.Lock()

@@ -6,6 +6,7 @@ const values = {
   bandcamp_folder: null,
   rekordbox_db: "/rb/master.db",
   tag_mapping: null,
+  player_folder: "/Volumes/PLAYER",
   target_format: "mp3",
   ffmpeg_quality: 2,
   download_quality: "LOSSLESS",

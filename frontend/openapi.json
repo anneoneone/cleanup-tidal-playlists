@@ -1,6 +1,99 @@
 {
   "components": {
     "schemas": {
+      "AlbumOut": {
+        "description": "A saved album on the Artists page.\n\nFiles are checked on disk and on the Player.",
+        "properties": {
+          "artist": {
+            "title": "Artist",
+            "type": "string"
+          },
+          "folder": {
+            "title": "Folder",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "saved": {
+            "title": "Saved",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "tracks_on_player": {
+            "title": "Tracks On Player",
+            "type": "integer"
+          },
+          "tracks_total": {
+            "title": "Tracks Total",
+            "type": "integer"
+          },
+          "tracks_unavailable": {
+            "title": "Tracks Unavailable",
+            "type": "integer"
+          },
+          "tracks_with_file": {
+            "title": "Tracks With File",
+            "type": "integer"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "artist",
+          "saved",
+          "folder",
+          "tracks_total",
+          "tracks_with_file",
+          "tracks_unavailable",
+          "tracks_on_player"
+        ],
+        "title": "AlbumOut",
+        "type": "object"
+      },
+      "AlbumsOut": {
+        "description": "All albums, and why nothing can be copied to the Player (if so).",
+        "properties": {
+          "albums": {
+            "items": {
+              "$ref": "#/components/schemas/AlbumOut"
+            },
+            "title": "Albums",
+            "type": "array"
+          },
+          "player_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Problem"
+          }
+        },
+        "required": [
+          "albums"
+        ],
+        "title": "AlbumsOut",
+        "type": "object"
+      },
       "ApplyIn": {
         "description": "Which Plan groups to apply.",
         "properties": {
@@ -427,7 +520,8 @@
               "music_folder",
               "bandcamp_folder",
               "rekordbox_db",
-              "tag_mapping"
+              "tag_mapping",
+              "player_folder"
             ],
             "title": "Field",
             "type": "string"
@@ -1600,6 +1694,43 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/albums": {
+      "get": {
+        "operationId": "get_albums_api_albums_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Albums"
+      }
+    },
+    "/api/albums/copy": {
+      "post": {
+        "description": "Copy the files of saved albums that the Player does not have yet.",
+        "operationId": "post_copy_albums_api_albums_copy_post",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Post Copy Albums"
+      }
+    },
     "/api/auth/tidal": {
       "get": {
         "operationId": "get_tidal_login_api_auth_tidal_get",

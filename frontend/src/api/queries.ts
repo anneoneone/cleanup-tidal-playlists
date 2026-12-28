@@ -7,6 +7,7 @@ import {
 import { importFiles } from "../playlists/importFiles";
 import { api } from "./client";
 import type {
+  AlbumsOut,
   BackupOut,
   CancelOut,
   JobOut,
@@ -29,6 +30,7 @@ export const queryKeys = {
   status: ["status"] as const,
   playlists: ["playlists"] as const,
   playlist: (id: number) => ["playlists", id] as const,
+  albums: ["albums"] as const,
   runs: ["runs"] as const,
   run: (id: number) => ["runs", id] as const,
   plans: ["plans"] as const,
@@ -84,6 +86,13 @@ export function usePlaylist(id: number) {
   return useQuery({
     queryKey: queryKeys.playlist(id),
     queryFn: ({ signal }) => api.get<PlaylistDetailOut>(`/api/playlists/${id}`, signal),
+  });
+}
+
+export function useAlbums() {
+  return useQuery({
+    queryKey: queryKeys.albums,
+    queryFn: ({ signal }) => api.get<AlbumsOut>("/api/albums", signal),
   });
 }
 
@@ -165,6 +174,7 @@ export function invalidateAfterJob(queryClient: QueryClient): Promise<void> {
     queryClient.invalidateQueries({ queryKey: queryKeys.status }),
     queryClient.invalidateQueries({ queryKey: queryKeys.runs }),
     queryClient.invalidateQueries({ queryKey: queryKeys.playlists }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.albums }),
     queryClient.invalidateQueries({ queryKey: queryKeys.plans }),
     queryClient.invalidateQueries({ queryKey: queryKeys.backups }),
     queryClient.invalidateQueries({ queryKey: queryKeys.currentJob }),
@@ -185,6 +195,10 @@ function useJobStarter<TVars>(start: (vars: TVars) => Promise<JobOut>) {
 
 export function useStartSync() {
   return useJobStarter((body: SyncIn) => api.post<JobOut>("/api/sync", body));
+}
+
+export function useCopyAlbums() {
+  return useJobStarter((_: void) => api.post<JobOut>("/api/albums/copy"));
 }
 
 export function useApplyPlan(runId: number) {
@@ -215,6 +229,7 @@ export function useSaveSettings() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.status });
       void queryClient.invalidateQueries({ queryKey: queryKeys.tagMapping });
       void queryClient.invalidateQueries({ queryKey: queryKeys.playlists });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.albums });
     },
   });
 }

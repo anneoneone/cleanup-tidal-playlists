@@ -22,7 +22,12 @@ from cratekeeper.pipeline import (
 )
 from cratekeeper.rekordbox.connection import open_library
 from cratekeeper.rekordbox.plan import DELETE_GROUP, Change, ChangeKind, Plan, PlanGroup
-from cratekeeper.tidal.client import TidalPlaylist, TidalTrack, TrackListing
+from cratekeeper.tidal.client import (
+    TidalAlbum,
+    TidalPlaylist,
+    TidalTrack,
+    TrackListing,
+)
 
 
 class FakeTidal:
@@ -38,6 +43,13 @@ class FakeTidal:
     def playlist_tracks(self, playlist_id: str) -> TrackListing:
         tracks = self.data[playlist_id]
         return TrackListing(tracks=tracks, expected_count=len(tracks))
+
+    def saved_albums(self) -> list[TidalAlbum]:
+        return [TidalAlbum(id="a1", title="LP", artist="Band", num_tracks=1)]
+
+    def album_tracks(self, album_id: str) -> TrackListing:
+        track = TidalTrack(id="50", title="Song", artist="Band", track_number=1)
+        return TrackListing(tracks=[track], expected_count=1)
 
 
 @pytest.fixture
@@ -75,6 +87,7 @@ def test_full_sync_then_apply_then_restore(
     outcome = run_job(app, lambda ctx: sync(app, ctx, SyncOptions(download=False)))
 
     assert outcome.summary["tidal"]["playlists_created"] == 1
+    assert outcome.summary["albums"]["albums_created"] == 1  # but not in the Plan:
     assert outcome.summary["music"]["linked_to_tidal"] == 1
     assert sorted(default_groups(outcome.plan)) == ["playlist:1"]
     with app.db.session() as s:

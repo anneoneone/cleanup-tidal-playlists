@@ -23,6 +23,7 @@ from .rekordbox.applier import ApplyResult, apply_plan
 from .rekordbox.connection import RekordboxLocation, planning_copy, require_closed
 from .rekordbox.plan import DELETE_GROUP, Plan
 from .rekordbox.planner import Planner
+from .tidal.albums import refresh_albums
 from .tidal.client import TidalClient
 from .tidal.refresh import refresh_tidal
 
@@ -86,16 +87,21 @@ def sync(app: App, ctx: JobContext, options: SyncOptions) -> SyncOutcome:
         summary["backup"] = backup.id
         if not options.offline:
             ctx.step("Refresh Tidal")
+            client = TidalClient(app.auth.session())
             tidal = refresh_tidal(
                 app.db,
-                TidalClient(app.auth.session()),
+                client,
                 ctx,
                 options.playlist,
                 full=options.full,
                 allow_shrink=options.allow_shrink,
             )
-            app.auth.persist()
             summary["tidal"] = asdict(tidal)
+            if options.playlist is None:
+                ctx.step("Refresh albums")
+                albums = refresh_albums(app.db, client, ctx, full=options.full)
+                summary["albums"] = asdict(albums)
+            app.auth.persist()
         ctx.step("Refresh Bandcamp")
         summary["bandcamp"] = asdict(
             refresh_bandcamp(app.db, settings.bandcamp_folder, ctx, options.playlist)

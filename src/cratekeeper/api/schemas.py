@@ -155,6 +155,31 @@ class PlaylistDetailOut(PlaylistOut):
     files_problem: Optional[str] = None
 
 
+class AlbumOut(BaseModel):
+    """A saved album on the Artists page.
+
+    Files are checked on disk and on the Player.
+    """
+
+    id: int
+    title: str
+    artist: str
+    year: Optional[int] = None
+    saved: bool  # still saved on Tidal
+    folder: str
+    tracks_total: int
+    tracks_with_file: int
+    tracks_unavailable: int
+    tracks_on_player: int
+
+
+class AlbumsOut(BaseModel):
+    """All albums, and why nothing can be copied to the Player (if so)."""
+
+    albums: list[AlbumOut]
+    player_problem: Optional[str] = None
+
+
 class ImportedTrackOut(BaseModel):
     """An audio file added to a Playlist's Music folder sub-folder."""
 

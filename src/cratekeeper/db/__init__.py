@@ -2,6 +2,8 @@
 
 from .engine import Database, DatabaseError, head_revision
 from .models import (
+    Album,
+    AlbumTrack,
     Base,
     DownloadStatus,
     Playlist,
@@ -19,6 +21,8 @@ from .models import (
 )
 
 __all__ = [
+    "Album",
+    "AlbumTrack",
     "Base",
     "Database",
     "DatabaseError",
