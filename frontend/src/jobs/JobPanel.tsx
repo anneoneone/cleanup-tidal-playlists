@@ -184,14 +184,7 @@ function formatClock(seconds: number): string {
 function LogConsole({ logs, defaultOpen }: { logs: LogLine[]; defaultOpen: boolean }) {
   const [openChoice, setOpenChoice] = useState<boolean | null>(null);
   const open = openChoice ?? defaultOpen;
-  const boxRef = useRef<HTMLDivElement>(null);
-  const stickToBottom = useRef(true);
   const { warnings, errors } = countLevels(logs);
-
-  useEffect(() => {
-    const box = boxRef.current;
-    if (open && box && stickToBottom.current) box.scrollTop = box.scrollHeight;
-  }, [logs.length, open]);
 
   return (
     <div className="rounded-md border border-line">
@@ -217,38 +210,51 @@ function LogConsole({ logs, defaultOpen }: { logs: LogLine[]; defaultOpen: boole
           </span>
         )}
       </button>
-      {open && (
-        <div
-          ref={boxRef}
-          role="log"
-          aria-label="Job log"
-          tabIndex={0}
-          onScroll={(event) => {
-            const box = event.currentTarget;
-            stickToBottom.current =
-              box.scrollHeight - box.scrollTop - box.clientHeight < 24;
-          }}
-          className="max-h-72 overflow-auto border-t border-line bg-surface-2/60 px-3 py-2 font-mono text-xs leading-relaxed"
-        >
-          {logs.length === 0 ? (
-            <p className="text-muted">No log lines yet.</p>
-          ) : (
-            logs.map((line) => (
-              <div
-                key={line.seq}
-                className={cx("break-words whitespace-pre-wrap", levelClass[line.level])}
-              >
-                <span className="mr-2 text-muted select-none">
-                  {formatClock(line.time)}
-                </span>
-                {line.level === "warning" || line.level === "error" ? (
-                  <span className="mr-1 font-semibold uppercase">{line.level}</span>
-                ) : null}
-                {line.message}
-              </div>
-            ))
-          )}
-        </div>
+      {open && <JobLog logs={logs} className="border-t border-line" />}
+    </div>
+  );
+}
+
+/** The log lines of a job; keeps showing the newest one unless the user scrolls up. */
+export function JobLog({ logs, className }: { logs: LogLine[]; className?: string }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const stickToBottom = useRef(true);
+
+  useEffect(() => {
+    const box = boxRef.current;
+    if (box && stickToBottom.current) box.scrollTop = box.scrollHeight;
+  }, [logs.length]);
+
+  return (
+    <div
+      ref={boxRef}
+      role="log"
+      aria-label="Job log"
+      tabIndex={0}
+      onScroll={(event) => {
+        const box = event.currentTarget;
+        stickToBottom.current = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
+      }}
+      className={cx(
+        "max-h-72 overflow-auto bg-surface-2/60 px-3 py-2 font-mono text-xs leading-relaxed",
+        className,
+      )}
+    >
+      {logs.length === 0 ? (
+        <p className="text-muted">No log lines yet.</p>
+      ) : (
+        logs.map((line) => (
+          <div
+            key={line.seq}
+            className={cx("break-words whitespace-pre-wrap", levelClass[line.level])}
+          >
+            <span className="mr-2 text-muted select-none">{formatClock(line.time)}</span>
+            {line.level === "warning" || line.level === "error" ? (
+              <span className="mr-1 font-semibold uppercase">{line.level}</span>
+            ) : null}
+            {line.message}
+          </div>
+        ))
       )}
     </div>
   );

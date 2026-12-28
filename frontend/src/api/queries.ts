@@ -89,10 +89,12 @@ export function usePlaylist(id: number) {
   });
 }
 
-export function useAlbums() {
+/** With `live`, the file counts follow a running job. */
+export function useAlbums(live: boolean) {
   return useQuery({
     queryKey: queryKeys.albums,
     queryFn: ({ signal }) => api.get<AlbumsOut>("/api/albums", signal),
+    refetchInterval: live ? 2000 : false,
   });
 }
 

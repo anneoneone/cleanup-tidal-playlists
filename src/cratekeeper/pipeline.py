@@ -145,7 +145,7 @@ def download_albums(
     app: App, ctx: JobContext, album_ids: Collection[int]
 ) -> DownloadStats:
     """Download the missing files of some albums, without a sync (records no run)."""
-    ctx.step("Download")
+    ctx.step("Download", album_ids=list(album_ids))
     return _download(app, ctx, album_ids=album_ids)
 
 

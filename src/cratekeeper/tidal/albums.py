@@ -99,6 +99,7 @@ def _refresh_album(
     album.title = remote.title
     album.year = remote.year
     album.num_tracks = remote.num_tracks
+    album.cover_url = remote.cover_url
     album.in_tidal = True
     if not full and len(album.tracks) == remote.num_tracks:
         return

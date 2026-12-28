@@ -101,7 +101,10 @@ def run_downloads(
         if ctx is not None:
             ctx.check_cancelled()
             ctx.progress(
-                index, len(candidates), f"{candidate.artist} - {candidate.title}"
+                index,
+                len(candidates),
+                f"{candidate.artist} - {candidate.title}",
+                candidate.album_id if isinstance(candidate, AlbumCandidate) else None,
             )
         _download_one(
             db,

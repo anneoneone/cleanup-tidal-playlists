@@ -20,6 +20,8 @@ function ev(kind: JobEvent["kind"], fields: Partial<JobEvent> = {}): JobEvent {
     current: null,
     total: null,
     level: null,
+    album_id: null,
+    album_ids: null,
     time: 1000 + seq,
     ...fields,
   };
@@ -52,6 +54,22 @@ describe("applyJobEvent", () => {
       ["Refresh Bandcamp", "running"],
     ]);
     expect(state.steps[1]).toMatchObject({ current: 2, total: 5, message: "Dub Lab" });
+  });
+
+  it("keeps the albums of a step and the one being worked on", () => {
+    seq = 0;
+    const state = fold([
+      ev("step", { step: "Download", album_ids: [3, 1] }),
+      ev("progress", { step: "Download", current: 1, total: 9, album_id: 3 }),
+      ev("progress", { step: "Download", current: 2, total: 9, album_id: 3 }),
+    ]);
+    expect(state.steps[0]).toMatchObject({
+      albumIds: [3, 1],
+      albumId: 3,
+      doneAlbumIds: [],
+    });
+    const next = applyJobEvent(state, ev("progress", { step: "Download", album_id: 1 }));
+    expect(next.steps[0]).toMatchObject({ albumId: 1, doneAlbumIds: [3] });
   });
 
   it("ignores repeated events (reconnect replays)", () => {

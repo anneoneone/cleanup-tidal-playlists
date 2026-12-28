@@ -652,6 +652,7 @@ class Album(Base):
     title: Mapped[str] = mapped_column(String(500), nullable=False)
     year: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     num_tracks: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    cover_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     # Stored form, relative to the Music folder; never changes (keeps the files)
     folder: Mapped[str] = mapped_column(String(1000), unique=True, nullable=False)
     # True while the album is saved on Tidal

@@ -58,6 +58,7 @@ class TidalAlbum:
     artist: str
     year: Optional[int] = None
     num_tracks: int = 0
+    cover_url: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -178,7 +179,7 @@ def to_playlist(raw: Any) -> TidalPlaylist:
         popularity=number("popularity"),
         public=getattr(raw, "public", None),
         picture_url=_image(picture),
-        square_picture_url=_image(square, square=True),
+        square_picture_url=_image(square, "640x640"),
         share_url=text("share_url"),
         listen_url=text("listen_url"),
         last_item_added_at=naive_utc(getattr(raw, "last_item_added_at", None)),
@@ -193,6 +194,7 @@ def to_album(raw: Any) -> TidalAlbum:
         artist=str(getattr(raw.artist, "name", None) or "Unknown"),
         year=raw.year,
         num_tracks=int(raw.num_tracks or 0),
+        cover_url=_image(getattr(raw, "cover", None), "160x160"),
     )
 
 
@@ -245,10 +247,9 @@ def to_track(raw: Any) -> TidalTrack:
     )
 
 
-def _image(picture_id: Any, square: bool = False) -> Optional[str]:
+def _image(picture_id: Any, size: str = "750x500") -> Optional[str]:
     if not isinstance(picture_id, str) or not picture_id:
         return None
-    size = "640x640" if square else "750x500"
     return (
         f"https://resources.tidal.com/images/{picture_id.replace('-', '/')}/{size}.jpg"
     )

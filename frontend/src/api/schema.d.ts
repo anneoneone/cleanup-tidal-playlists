@@ -462,6 +462,8 @@ export interface components {
     AlbumOut: {
       /** Artist */
       artist: string;
+      /** Cover Url */
+      cover_url?: string | null;
       /** Folder */
       folder: string;
       /** Id */
@@ -498,6 +500,8 @@ export interface components {
     AlbumsOut: {
       /** Albums */
       albums: components["schemas"]["AlbumOut"][];
+      /** Player Folder */
+      player_folder?: string | null;
       /** Player Problem */
       player_problem?: string | null;
     };
