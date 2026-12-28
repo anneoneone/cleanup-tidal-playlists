@@ -58,7 +58,8 @@ Migrations live in `db/migrations` and run when Cratekeeper starts.
 ## Matching
 
 - **Files ↔ Tidal tracks** (`music/matching.py`): stored path, ISRC tag, Tidal URL
-  tag, then file name ("<artists> - <title (version)>", unambiguous only).
+  tag, then file name ("<artists> - <title (version)>", unambiguous only). If Tidal
+  replaced a track with a new ID and the same ISRC, the new track takes over the files.
 - **Playlists ↔ Rekordbox playlists** (`rekordbox/planner.py`): stored ID, then the
   Rekordbox name inside the target folder, then unique name fallbacks.
 - **Tracks ↔ Rekordbox collection** (`rekordbox/planner.py`, `rekordbox/content.py`):

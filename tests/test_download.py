@@ -49,6 +49,21 @@ def fake_ffmpeg(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return script
 
 
+def test_convert_keeps_file_already_at_target(
+    tmp_path: Path, fake_ffmpeg: Path
+) -> None:
+    source = tmp_path / "A - T.flac"
+    source.write_bytes(b"new download")
+    target = tmp_path / "A - T.mp3"
+    target.write_bytes(b"existing file")
+
+    result = runner_module.convert(source, "mp3", 2, str(fake_ffmpeg))
+
+    assert result == target
+    assert target.read_bytes() == b"existing file"
+    assert not source.exists()
+
+
 def seed(db: Database, music: Path) -> None:
     with db.session() as s:
         house = Playlist(name="House: Deep/Late 🌃", tidal_id="p1", in_tidal=True)

@@ -164,12 +164,17 @@ def _record_failure(db: Database, track_id: int, error: str, unavailable: bool) 
 def convert(source: Path, target_format: str, quality: int, ffmpeg: str) -> Path:
     """Convert ``source`` to ``target_format`` with ffmpeg; delete the original.
 
-    Tags are kept (``-map_metadata 0``), so the ISRC stays in the file.
+    Tags are kept (``-map_metadata 0``), so the ISRC stays in the file. A file that is
+    already at the target stays as it is: it may be the only copy.
     """
     extension = f".{target_format.lower().lstrip('.')}"
     if source.suffix.lower() == extension:
         return source
     target = source.with_suffix(extension)
+    if target.exists():
+        logger.info("Kept existing file %s", target.name)
+        source.unlink()
+        return target
     command: list[str] = [
         ffmpeg,
         "-nostdin",
