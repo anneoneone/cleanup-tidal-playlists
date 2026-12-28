@@ -173,6 +173,12 @@ function SettingsEditor({ data }: { data: SettingsOut }) {
             "Optional. The drive of a music player with Rockbox. Albums are copied to its Music/Artists folder.",
             "Not used",
           )}
+          {path(
+            "player_sync_script",
+            "Playlist sync script",
+            "Optional. Every sync of all Playlists runs it with --apply while the Player is connected.",
+            "Not used",
+          )}
         </div>
       </Card>
 

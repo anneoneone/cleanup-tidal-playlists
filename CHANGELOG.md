@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Artists/<artist>/<album>/` in the Music folder. They never go to Rekordbox
 - "Copy to Player" on the Artists page copies missing albums to a music player with
   Rockbox (`player_folder` setting). It only adds files
+- A sync of all playlists runs your own script that copies the playlists to the
+  player, when the player is connected (`player_sync_script` setting)
 
 ### Fixed
 

@@ -17,7 +17,8 @@ Cratekeeper is v2 of `tidal-cleanup`. The words used here are defined in
 1. **Refresh** – reads your Tidal playlists, your saved Tidal albums, your Bandcamp
    folder and your Music folder into its own database. Rekordbox is not touched.
 2. **Download** – fetches Tidal tracks and album tracks that have no file yet (needs
-   `tidal-dl-ng` and `ffmpeg`).
+   `tidal-dl-ng` and `ffmpeg`). If a player script is set and the player is
+   connected, the script then copies the playlists to the player.
 3. **Plan** – compares what each playlist should look like in Rekordbox with what
    is there: create, rename or move playlists, import, add or remove tracks, set
    the genre. Nothing is written.
@@ -133,6 +134,7 @@ folder.
 | `rekordbox_db` | auto | Rekordbox `master.db` |
 | `tag_mapping` | built-in | Playlist tag mapping file (emoji → tag, folders) |
 | `player_folder` | – | Drive of a music player with Rockbox, e.g. `/Volumes/PLAYER` |
+| `player_sync_script` | – | Your script that copies the playlists to the player. Every sync of all playlists runs it with `--apply` when the player is connected |
 | `target_format` | `mp3` | Format downloads are converted to |
 | `ffmpeg_quality` | `2` | ffmpeg `-q:a` for MP3 (0 = best) |
 | `download_quality` | `LOSSLESS` | Tidal quality for downloads |

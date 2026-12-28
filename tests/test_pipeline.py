@@ -204,3 +204,29 @@ def test_partly_applied_plan_is_closed(app: App) -> None:
         )
     with pytest.raises(PlanClosedError, match=f"applied in run {partly}"):
         check_plan_open(app, sync_id)
+
+
+def test_sync_updates_the_player_and_goes_on_if_that_fails(
+    app: App, tmp_path: Path, make_mp3: Any
+) -> None:
+    make_mp3(app.settings.music_folder / "Playlists" / "Peak" / "A - B.mp3")
+    script = tmp_path / "sync.command"
+    script.write_text('#!/bin/sh\necho "Error: wrong card"\nexit 1\n')
+    script.chmod(0o755)
+    app.settings.player_sync_script = script
+
+    def player_result(options: SyncOptions) -> Any:
+        outcome = run_job(app, lambda ctx: sync(app, ctx, options))
+        return outcome.summary.get("player")
+
+    offline = SyncOptions(offline=True)
+    assert "No Player folder" in player_result(offline)["skipped"]
+    app.settings.player_folder = tmp_path / "card"
+    assert "not connected" in player_result(offline)["skipped"]
+    (tmp_path / "card" / ".rockbox").mkdir(parents=True)
+    assert player_result(offline) == {
+        "skipped": None,
+        "result": None,
+        "errors": ["sync.command failed: Error: wrong card"],
+    }
+    assert player_result(SyncOptions(offline=True, playlist="Peak")) is None

@@ -15,9 +15,9 @@ from cratekeeper.app import App
 from cratekeeper.db import Album, AlbumTrack, Database, Playlist, Track
 from cratekeeper.download.runner import DownloadStats, run_downloads
 from cratekeeper.download.tidal_dl import TrackUnavailableError
-from cratekeeper.jobs import Job, JobContext
+from cratekeeper.jobs import Job, JobCancelled, JobContext
 from cratekeeper.music.paths import safe_name
-from cratekeeper.player import PlayerError, copy_albums
+from cratekeeper.player import PlayerError, copy_albums, sync_playlists
 from cratekeeper.tidal.albums import refresh_albums
 from cratekeeper.tidal.client import (
     TidalAlbum,
@@ -330,6 +330,49 @@ def test_failed_copy_leaves_no_partial_file(
     with pytest.raises(OSError, match="not configured"):
         copy_albums(db, music, card, ctx)
     assert files(card) == []
+
+
+def write_script(tmp_path: Path, body: str) -> Path:
+    script = tmp_path / "sync.command"
+    script.write_text(f"#!/bin/sh\n{body}\n")
+    script.chmod(0o755)
+    return script
+
+
+def test_player_script_is_run_with_apply(
+    tmp_path: Path, card: Path, ctx: JobContext
+) -> None:
+    script = write_script(tmp_path, 'echo "Scanning"; echo "Done: $@"')
+    stats = sync_playlists(script, card, ctx)
+    assert (stats.skipped, stats.errors) == (None, [])
+    assert stats.result == "Done: --apply"
+
+
+def test_player_script_failure_names_the_error(
+    tmp_path: Path, card: Path, ctx: JobContext
+) -> None:
+    script = write_script(
+        tmp_path, 'echo "Error: Wrong card" >&2; echo "Node.js v24"; exit 1'
+    )
+    errors = sync_playlists(script, card, ctx).errors
+    assert errors == ["sync.command failed: Error: Wrong card"]
+    script.unlink()
+    assert "No such file" in sync_playlists(script, card, ctx).errors[0]
+
+
+@pytest.mark.parametrize("body", ["exec sleep 30", "trap '' TERM; exec sleep 30"])
+def test_cancel_stops_the_player_script(
+    tmp_path: Path,
+    card: Path,
+    ctx: JobContext,
+    monkeypatch: pytest.MonkeyPatch,
+    body: str,
+) -> None:
+    monkeypatch.setattr(player_module, "STOP_SECONDS", 0.2)
+    script = write_script(tmp_path, body)
+    ctx.job.cancel_event.set()
+    with pytest.raises(JobCancelled):
+        sync_playlists(script, card, ctx)
 
 
 def test_albums_api_lists_and_copies(tmp_path: Path, music: Path, card: Path) -> None:

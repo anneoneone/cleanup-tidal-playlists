@@ -37,6 +37,7 @@ class Settings(BaseModel):
     rekordbox_db: Optional[Path] = None
     tag_mapping: Optional[Path] = None
     player_folder: Optional[Path] = None
+    player_sync_script: Optional[Path] = None
     target_format: Literal["mp3", "flac", "m4a", "aiff", "wav"] = "mp3"
     ffmpeg_quality: int = Field(default=2, ge=0, le=9)
     download_quality: DownloadQuality = "LOSSLESS"
@@ -51,6 +52,7 @@ class Settings(BaseModel):
         "rekordbox_db",
         "tag_mapping",
         "player_folder",
+        "player_sync_script",
     )
     @classmethod
     def _expand_user(cls, value: Optional[Path]) -> Optional[Path]:

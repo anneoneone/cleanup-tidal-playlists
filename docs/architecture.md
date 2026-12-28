@@ -17,6 +17,7 @@ flowchart LR
   RB --> DB
   RM --> DB
   DB --> D[Download] --> M
+  M --> PL[Player] --> PC[(player card)]
   DB --> P[Plan]
   C[(copy of master.db)] --> P
   P --> A[Apply] --> R[(Rekordbox master.db)]
@@ -30,6 +31,7 @@ flowchart LR
 | Refresh Bandcamp | `bandcamp/refresh.py` | `cratekeeper.db` |
 | Refresh Music folder | `music/refresh.py` | `cratekeeper.db` |
 | Download | `download/runner.py` | audio files, `cratekeeper.db` |
+| Player (if a script is set) | `player.py` | the player, through the user's script |
 | Plan | `rekordbox/planner.py` | nothing (works on a temp copy of the library) |
 | Backup (full) | `backups.py` | `~/.cratekeeper/backups/` |
 | Apply | `rekordbox/applier.py` | Rekordbox library, then `cratekeeper.db` |
@@ -70,6 +72,9 @@ A player is "connected" when its folder has a `.rockbox` folder.
 - **Albums**: the "Copy to Player" job copies missing files to
   `Music/<stored path>`, each through one temporary file, so a pulled cable leaves no
   half track. Names are safe for FAT32, and short enough for Rockbox (260 bytes).
+- **Playlists**: the sync runs the user's script (`player_sync_script`) with
+  `--apply`. The script owns the file layout and duplicate rules there. If it fails,
+  the error is stored in the run and the sync goes on.
 
 ## Matching
 

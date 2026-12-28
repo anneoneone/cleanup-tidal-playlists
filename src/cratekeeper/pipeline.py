@@ -19,6 +19,7 @@ from .download.runner import run_downloads
 from .download.tidal_dl import TidalDownloader
 from .jobs import JobCancelled, JobContext
 from .music.refresh import refresh_music_folder
+from .player import sync_playlists
 from .rekordbox.applier import ApplyResult, apply_plan
 from .rekordbox.connection import RekordboxLocation, planning_copy, require_closed
 from .rekordbox.plan import DELETE_GROUP, Plan
@@ -68,7 +69,7 @@ class ApplyOutcome:
 
 
 def sync(app: App, ctx: JobContext, options: SyncOptions) -> SyncOutcome:
-    """Refresh the Sources, download missing tracks and build a Plan."""
+    """Refresh the Sources, download missing tracks, sync the Player, build a Plan."""
     settings = app.settings
     with app.db.session() as session:
         run_id = repo.start_run(
@@ -113,6 +114,11 @@ def sync(app: App, ctx: JobContext, options: SyncOptions) -> SyncOutcome:
         if options.download and not options.offline:
             ctx.step("Download")
             summary["download"] = asdict(_download(app, ctx, options.playlist))
+        if settings.player_sync_script is not None and options.playlist is None:
+            ctx.step("Player")
+            summary["player"] = asdict(
+                sync_playlists(settings.player_sync_script, settings.player_folder, ctx)
+            )
         ctx.step("Plan")
         plan = build_plan(app, options.playlist)
         summary["plan"] = plan.totals()

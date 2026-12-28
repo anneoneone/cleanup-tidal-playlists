@@ -102,6 +102,7 @@ export interface SettingsValues {
   rekordbox_db: string | null;
   tag_mapping: string | null;
   player_folder: string | null;
+  player_sync_script: string | null;
   target_format: (typeof TARGET_FORMATS)[number];
   ffmpeg_quality: number;
   download_quality: (typeof DOWNLOAD_QUALITIES)[number];

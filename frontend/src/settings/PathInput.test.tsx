@@ -117,6 +117,7 @@ describe("Settings path pickers", () => {
       rekordbox_db: null,
       tag_mapping: null,
       player_folder: null,
+      player_sync_script: null,
       target_format: "mp3",
       ffmpeg_quality: 2,
       download_quality: "LOSSLESS",
@@ -153,6 +154,7 @@ describe("Settings path pickers", () => {
       "Rekordbox library",
       "Playlist tag mapping file",
       "Player folder",
+      "Playlist sync script",
     ]) {
       expect(
         await screen.findByRole("button", { name: `Choose ${label}` }),

@@ -21,6 +21,7 @@ PickField = Literal[
     "rekordbox_db",
     "tag_mapping",
     "player_folder",
+    "player_sync_script",
 ]
 
 # The dialog blocks one server thread; close it after this many seconds.
@@ -47,6 +48,9 @@ TARGETS: dict[PickField, PickTarget] = {
         "file", "Choose the Playlist tag mapping file", ("json",)
     ),
     "player_folder": PickTarget("folder", "Choose the Player (the drive itself)"),
+    "player_sync_script": PickTarget(
+        "file", "Choose the Player sync script", ("command", "sh")
+    ),
 }
 
 _lock = threading.Lock()

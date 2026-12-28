@@ -25,6 +25,7 @@ const SECTION_TITLES: Record<string, string> = {
   bandcamp: "Refresh Bandcamp",
   music: "Refresh Music folder",
   download: "Download",
+  player: "Player",
 };
 
 export default function RunDetail() {

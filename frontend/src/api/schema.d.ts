@@ -611,7 +611,8 @@ export interface components {
         | "bandcamp_folder"
         | "rekordbox_db"
         | "tag_mapping"
-        | "player_folder";
+        | "player_folder"
+        | "player_sync_script";
       /** Start */
       start?: string | null;
     };

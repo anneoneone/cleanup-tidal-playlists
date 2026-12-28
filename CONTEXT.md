@@ -73,7 +73,7 @@ An album saved on **Tidal**, shown on the Artists page under its artist. Its fil
 _Avoid_: release, record
 
 **Player**:
-A music player with Rockbox, plugged in as a drive. **Albums** are copied to it on request.
+A music player with Rockbox, plugged in as a drive. **Albums** are copied to it on request; **Playlists** are copied to it by a script during a sync.
 _Avoid_: device, USB stick (that one holds a Rekordbox export)
 
 **File missing**:
