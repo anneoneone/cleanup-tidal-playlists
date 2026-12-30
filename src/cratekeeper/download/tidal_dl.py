@@ -16,6 +16,8 @@ import threading
 from pathlib import Path
 from typing import Any, Optional
 
+from ..tidal.auth import reconnect_when_dropped
+
 logger = logging.getLogger(__name__)
 
 AUDIO_EXTENSIONS = (".flac", ".m4a", ".mp3", ".wav")
@@ -121,6 +123,7 @@ class TidalDownloader:
 
         self._tidal = Tidal(settings)
         session = self._tidal.session
+        reconnect_when_dropped(session)
         session.load_oauth_session(
             tidal_session.token_type,
             tidal_session.access_token,

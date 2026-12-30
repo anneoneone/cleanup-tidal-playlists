@@ -244,3 +244,5 @@ def test_tidal_dl_ng_uses_cratekeeper_config_dir(
     assert (config_dir / "settings.json").is_file()
     assert not (isolated_home / ".config" / "tidal_dl_ng").exists()
     assert downloader._tidal.session.access_token == "token-a"
+    adapter = downloader._tidal.session.request_session.get_adapter("https://tidal")
+    assert adapter.max_retries.total == 3
