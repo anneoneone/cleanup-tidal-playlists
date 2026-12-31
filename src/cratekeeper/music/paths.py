@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import os
+import platform
 import re
 import unicodedata
+from functools import lru_cache
 from pathlib import Path
 from typing import Iterable, Optional, Union
 
@@ -13,6 +15,16 @@ ARTISTS_DIR = "Artists"
 AUDIO_EXTENSIONS = (".mp3", ".flac", ".wav", ".aac", ".m4a", ".mp4", ".aiff", ".aif")
 
 _FAT_UNSAFE = re.compile(r'[\x00-\x1f\x7f<>:"/\\|?*]')
+
+# exFAT and FAT32 can't store these characters. macOS writes a private one instead and
+# hides that; Linux shows the private one, and refuses to write the real one.
+_PRIVATE = {chr(code): chr(0xF000 + code) for code in range(1, 32)}
+_PRIVATE |= {char: chr(0xF020 + index) for index, char in enumerate('"*:<>?\\|')}
+_PRIVATE_AT_END = {" ": "\uf028", ".": "\uf029"}
+_TO_PRIVATE = str.maketrans(_PRIVATE)
+_FROM_PRIVATE = str.maketrans(
+    {private: char for char, private in (_PRIVATE | _PRIVATE_AT_END).items()}
+)
 
 
 class FolderMissingError(RuntimeError):
@@ -147,15 +159,46 @@ def list_audio_files(folder: Path, recursive: bool = False) -> list[Path]:
 def resolve_stored_path(raw: str, music_folder: Path) -> Path:
     """Turn a stored path (absolute, or relative to the Music folder) into a path."""
     path = Path(raw)
-    return path if path.is_absolute() else music_folder / path
+    if path.is_absolute():
+        return path
+    if _has_private_names(music_folder):
+        path = Path(*map(_private_name, path.parts))
+    return music_folder / path
 
 
 def to_stored_path(path: Path, music_folder: Path) -> str:
     """Store paths under the Music folder relative to it (v1), others absolute."""
     try:
-        return nfc(str(path.relative_to(music_folder)))
+        relative = nfc(str(path.relative_to(music_folder)))
     except ValueError:
         return nfc(str(path))
+    if _has_private_names(music_folder):
+        return relative.translate(_FROM_PRIVATE)
+    return relative
+
+
+def _private_name(name: str) -> str:
+    """Return a file or folder name as macOS writes it to an exFAT drive."""
+    name = name.translate(_TO_PRIVATE)
+    return name[:-1] + _PRIVATE_AT_END.get(name[-1], name[-1])
+
+
+def _has_private_names(folder: Path) -> bool:
+    """Return whether ``folder`` is on an exFAT or FAT32 drive used with Linux."""
+    if platform.system() != "Linux" or not folder.exists():
+        return False
+    return _filesystem(folder.stat().st_dev) in {"exfat", "vfat", "fuseblk"}
+
+
+@lru_cache
+def _filesystem(device: int) -> Optional[str]:
+    """Return the type of a mounted file system (Linux only)."""
+    number = f"{os.major(device)}:{os.minor(device)}"
+    mounts = Path("/proc/self/mountinfo").read_text(errors="replace").splitlines()
+    for line in mounts:  # "36 35 8:1 / /media/drive rw - exfat /dev/sda1 rw"
+        if line.split()[2] == number:
+            return line.partition(" - ")[2].split()[0]
+    return None
 
 
 def first_existing_file(

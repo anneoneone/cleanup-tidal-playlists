@@ -26,10 +26,8 @@ from ..jobs import JobContext
 from .matching import Candidate, TagReader, match_files
 from .metadata import FileTags, read_file_tags
 from .paths import (
-    PLAYLISTS_DIR,
     list_audio_files,
     name_key,
-    nfc,
     playlists_root,
     require_music_folder,
     resolve_stored_path,
@@ -73,7 +71,7 @@ def refresh_music_folder(
     )
 
     with db.session() as session:
-        assignments = _assign_folders(session, folders, stats)
+        assignments = _assign_folders(session, folders, music_folder, stats)
     if playlist_name is not None:
         key = name_key(playlist_name)
         assignments = [
@@ -151,7 +149,10 @@ def _move_paths_to_reissued_tracks(session: Session) -> int:
 
 
 def _assign_folders(
-    session: Session, folders: list[Path], stats: MusicRefreshStats
+    session: Session,
+    folders: list[Path],
+    music_folder: Path,
+    stats: MusicRefreshStats,
 ) -> list[tuple[Path, int, str]]:
     """Map each folder to a Playlist, creating Library playlists for unknown folders."""
     playlists = repo.all_playlists(session)
@@ -161,14 +162,15 @@ def _assign_folders(
     result: list[tuple[Path, int, str]] = []
     claimed: set[int] = set()
     for folder in folders:
-        stored = f"{PLAYLISTS_DIR}/{nfc(folder.name)}"
+        stored = to_stored_path(folder, music_folder)
+        name = Path(stored).name
         playlist = by_folder.get(name_key(stored))
         if playlist is None:
             playlist = next(
                 (
                     p
                     for p in playlists
-                    if name_key(p.name) == name_key(folder.name)
+                    if name_key(p.name) == name_key(name)
                     and p.local_folder_path is None
                     and p.id not in claimed
                 ),
@@ -178,7 +180,7 @@ def _assign_folders(
                 playlist.local_folder_path = stored
         if playlist is None:
             playlist = Playlist(
-                name=nfc(folder.name),
+                name=name,
                 source=PlaylistSource.LOCAL.value,
                 local_folder_path=stored,
                 in_tidal=False,
@@ -186,7 +188,7 @@ def _assign_folders(
             session.add(playlist)
             session.flush()
             stats.library_playlists_created += 1
-            logger.info("New Library playlist from folder: %s", folder.name)
+            logger.info("New Library playlist from folder: %s", name)
         claimed.add(playlist.id)
         result.append((folder, playlist.id, playlist.name))
     return result

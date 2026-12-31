@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import shutil
 import subprocess  # noqa: S404 - runs ffmpeg with a fixed argument list
+import tempfile
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -17,8 +18,10 @@ from ..db.models import AlbumTrack, DownloadStatus, Playlist, Track
 from ..jobs import JobContext
 from ..music.paths import (
     album_path,
+    nfc,
     require_folder,
     require_music_folder,
+    resolve_stored_path,
     tidal_albums_root,
     to_stored_path,
 )
@@ -141,14 +144,19 @@ def _download_one(
     ffmpeg: str,
     stats: DownloadStats,
 ) -> None:
-    if isinstance(candidate, AlbumCandidate):
-        target_dir = album_path(candidate.folder, albums_root)
-    else:
-        target_dir = music_folder / candidate.folder
     label = f"{candidate.artist} - {candidate.title}"
     try:
-        raw = downloader.download(candidate.tidal_id, target_dir)
-        final = convert(raw, target_format, ffmpeg_quality, ffmpeg)
+        # tidal-dl-ng picks file names that a drive may not be able to store.
+        with tempfile.TemporaryDirectory(prefix="cratekeeper-") as temp:
+            raw = downloader.download(candidate.tidal_id, Path(temp))
+            file = convert(raw, target_format, ffmpeg_quality, ffmpeg)
+            if isinstance(candidate, AlbumCandidate):
+                stored = f"{candidate.folder}/{candidate.stem}{file.suffix}"
+                final = album_path(stored, albums_root)
+            else:
+                stored = f"{candidate.folder}/{nfc(file.name)}"
+                final = resolve_stored_path(stored, music_folder)
+            _store(file, final)
     except TrackUnavailableError as exc:
         _record_failure(db, candidate, str(exc), unavailable=True)
         stats.unavailable += 1
@@ -162,19 +170,37 @@ def _download_one(
         return
 
     if isinstance(candidate, AlbumCandidate):
-        _record_album_file(db, candidate, final)
+        _record_album_file(db, candidate, stored)
     else:
         _record_file(db, candidate, final, music_folder)
     stats.downloaded += 1
     logger.info("Downloaded %s", label)
 
 
-def _record_album_file(db: Database, candidate: AlbumCandidate, file: Path) -> None:
-    file = file.replace(file.with_name(f"{candidate.stem}{file.suffix}"))
+def _store(file: Path, target: Path) -> None:
+    """Copy a finished download to ``target``.
+
+    A file that is already there stays as it is: it may be the only copy.
+    """
+    if target.exists():
+        logger.info("Kept existing file %s", target.name)
+        return
+    # One fixed name: a leftover of an interrupted copy is overwritten next time.
+    part = target.with_name(".cratekeeper.part")
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(file, part)
+        part.replace(target)
+    except OSError as exc:
+        part.unlink(missing_ok=True)
+        raise DownloadError(f"Can't write {target}: {exc.strerror}") from exc
+
+
+def _record_album_file(db: Database, candidate: AlbumCandidate, stored: str) -> None:
     with db.session() as session:
         track = session.get(AlbumTrack, candidate.track_id)
         if track is not None:
-            track.file_path = f"{candidate.folder}/{file.name}"
+            track.file_path = stored
 
 
 def _record_file(
@@ -223,17 +249,12 @@ def _record_failure(
 def convert(source: Path, target_format: str, quality: int, ffmpeg: str) -> Path:
     """Convert ``source`` to ``target_format`` with ffmpeg; delete the original.
 
-    Tags are kept (``-map_metadata 0``), so the ISRC stays in the file. A file that is
-    already at the target stays as it is: it may be the only copy.
+    Tags are kept (``-map_metadata 0``), so the ISRC stays in the file.
     """
     extension = f".{target_format.lower().lstrip('.')}"
     if source.suffix.lower() == extension:
         return source
     target = source.with_suffix(extension)
-    if target.exists():
-        logger.info("Kept existing file %s", target.name)
-        source.unlink()
-        return target
     command: list[str] = [
         ffmpeg,
         "-nostdin",
