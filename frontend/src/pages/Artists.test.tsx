@@ -54,12 +54,13 @@ class FakeEventSource {
 
 const server = {
   player: { player_folder: "/Volumes/PLAYER", player_problem: null as string | null },
+  owned: { owned_files: 0, owned_files_on_player: 0 },
   job: null as Partial<JobOut> | null,
 };
 
 function setup(albums: AlbumOut[], path = "/artists") {
   const fetchMock = vi.fn((url: string, _init?: RequestInit) => {
-    if (url === "/api/albums") return json({ albums, ...server.player });
+    if (url === "/api/albums") return json({ albums, ...server.owned, ...server.player });
     if (url.endsWith("/cancel")) return json({ cancelled: true });
     if (url.startsWith("/api/albums/")) return json({ detail: "Sync is running" }, 409);
     if (url.startsWith("/api/jobs/")) return json(server.job);
@@ -95,6 +96,7 @@ async function click(name: string) {
 afterEach(() => {
   vi.unstubAllGlobals();
   server.player = { player_folder: "/Volumes/PLAYER", player_problem: null };
+  server.owned = { owned_files: 0, owned_files_on_player: 0 };
   server.job = null;
 });
 
@@ -170,6 +172,14 @@ describe("Artists", () => {
     setup([{ ...album, tracks_on_player: 10 }]);
     expect(await button("All copied")).toBeDisabled();
     expect(await button("All downloaded")).toBeDisabled();
+  });
+
+  it("counts owned files for the Player", async () => {
+    server.owned = { owned_files: 5, owned_files_on_player: 2 };
+    setup([{ ...album, tracks_on_player: 10 }]);
+    expect(await button("Copy 3 files")).toBeEnabled();
+    const lines = (await stage("On the Player")).map((line) => line.textContent);
+    expect(lines).toEqual(["12 of 15 files", "Player connected, 5 owned"]);
   });
 
   it("shows a cover, or a placeholder when it does not load", async () => {

@@ -86,7 +86,8 @@ cratekeeper ui
 - **Artists** – the albums you saved on Tidal, by artist, with cover and state. The
   strip at the top shows the three steps: saved on Tidal, on disk, on the player.
   "Refresh" loads the list without a full sync. "Download" gets the missing files of
-  all albums, one artist or one album. "Copy" puts what is missing on the player.
+  all albums, one artist or one album. "Copy" puts what is missing on the player,
+  also from the folder with the albums you own.
 - **Settings** – folders and options, the Playlist tag mapping, Tidal login.
 - **History** and **Backups** – past runs with their Plans, and one-click restore.
 
@@ -114,9 +115,9 @@ the deletion group), `--full` (fetch every Tidal playlist again), `--allow-shrin
   and `masterPlaylists6.xml`) is taken before every Apply; a database Backup before
   every Refresh, before a new version changes the database, and before
   `migrate --force` replaces it.
-- If the Music folder or the Bandcamp folder is missing (drive unplugged), or the
-  Music folder has no `Playlists` folder, Cratekeeper stops instead of treating the
-  files as deleted.
+- If the Music folder, the Bandcamp folder or an albums folder is missing (drive
+  unplugged), or the Music folder has no `Playlists` folder, Cratekeeper stops instead
+  of treating the files as deleted.
 - Deleting Rekordbox playlists is its own group in the Plan and is off by default.
 - Cratekeeper never deletes or renames your audio files. An album you no longer save
   on Tidal keeps its files, on disk and on the player.
@@ -131,7 +132,9 @@ folder.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `music_folder` | `~/Music/Tidal/mp3` | Folder that holds `Playlists/` (one sub-folder per playlist), not `Playlists/` itself. Albums go into `Artists/<artist>/<album>/` next to it |
+| `music_folder` | `~/Music/Tidal/mp3` | Folder that holds `Playlists/` (one sub-folder per playlist), not `Playlists/` itself. |
+| `tidal_albums_folder` | `Artists` in the Music folder | Folder for the albums saved on Tidal, as `<artist>/<album>/`. It must exist. Move the files yourself when you change it |
+| `owned_albums_folder` | – | Folder with the albums you have as files, as `<artist>/<album>/`. They are only copied to the player |
 | `bandcamp_folder` | – | Folder with one sub-folder per Bandcamp playlist |
 | `rekordbox_db` | auto | Rekordbox `master.db` |
 | `tag_mapping` | built-in | Playlist tag mapping file (emoji → tag, folders) |

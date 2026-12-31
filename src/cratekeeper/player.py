@@ -1,6 +1,7 @@
 """The Player: a music player with Rockbox, connected as a drive.
 
-Albums are copied by Cratekeeper, on request, into ``Music/Artists`` on the Player.
+Albums (saved on Tidal, and owned ones) are copied by Cratekeeper, on request, into
+``Music/Artists`` on the Player.
 Playlists are handed to the user's own sync script, which knows its file layout there.
 """
 
@@ -21,13 +22,23 @@ from sqlalchemy import select
 from .db.engine import Database
 from .db.models import Album
 from .jobs import JobContext
-from .music.paths import ARTISTS_DIR, require_folder, resolve_stored_path
+from .music.paths import (
+    ARTISTS_DIR,
+    album_path,
+    list_audio_files,
+    name_key,
+    require_folder,
+    safe_name,
+    tidal_albums_root,
+)
 
 logger = logging.getLogger(__name__)
 
 MUSIC_DIR = "Music"
 STOP_SECONDS = 60  # a cancelled script gets this long to clean up
 SPACE_MARGIN = 64 * 1024 * 1024  # bytes that stay free on the Player
+NAME_BYTES = 255  # FAT32
+PATH_BYTES = 259  # Rockbox does not open longer paths
 
 
 class PlayerError(RuntimeError):
@@ -65,26 +76,56 @@ def album_file_on_player(player_folder: Path, stored_path: str) -> Path:
     return player_folder / MUSIC_DIR / stored_path
 
 
+def owned_files(owned_albums_folder: Path, player_folder: Path) -> dict[Path, Path]:
+    """Return each file of the owned albums, and where it goes on the Player.
+
+    The sub-folders stay as they are. Only characters FAT32 can't store change.
+    """
+    root = player_folder / MUSIC_DIR / ARTISTS_DIR
+    return {
+        file: root.joinpath(
+            *(
+                safe_name(part, NAME_BYTES)
+                for part in file.relative_to(owned_albums_folder).parts
+            )
+        )
+        for file in list_audio_files(owned_albums_folder, recursive=True)
+    }
+
+
 def copy_albums(
-    db: Database, music_folder: Path, player_folder: Optional[Path], ctx: JobContext
+    db: Database,
+    music_folder: Path,
+    player_folder: Optional[Path],
+    ctx: JobContext,
+    *,
+    tidal_albums_folder: Optional[Path] = None,
+    owned_albums_folder: Optional[Path] = None,
 ) -> PlayerCopyStats:
-    """Copy the files of saved albums that the Player does not have yet.
+    """Copy the files of saved and owned albums that the Player does not have yet.
 
     Never overwrites or deletes a file on the Player.
     """
     problem = player_problem(player_folder)
     if problem is not None or player_folder is None:
         raise PlayerError(problem)
-    require_folder(music_folder, "Music folder")
+    if tidal_albums_folder is None:
+        require_folder(music_folder, "Music folder")
+    else:
+        require_folder(tidal_albums_folder, "Tidal albums folder")
+    if owned_albums_folder is not None:
+        require_folder(owned_albums_folder, "Owned albums folder")
+    albums_root = tidal_albums_root(music_folder, tidal_albums_folder)
     ctx.step("Copy albums to the Player")
-    missing: list[tuple[Path, Path, int]] = []
-    with db.session() as session:
-        for album in session.scalars(select(Album).where(Album.in_tidal.is_(True))):
-            for path in (track.file_path for track in album.tracks if track.file_path):
-                source = resolve_stored_path(path, music_folder)
-                target = album_file_on_player(player_folder, path)
-                if source.is_file() and not target.exists():
-                    missing.append((source, target, album.id))
+    files = _tidal_files(db, albums_root, player_folder)
+    if owned_albums_folder is not None:
+        owned = owned_files(owned_albums_folder, player_folder)
+        files += [(source, target, None) for source, target in owned.items()]
+    # An album can be saved on Tidal and owned: the first file with a name wins.
+    wanted: dict[str, tuple[Path, Path, Optional[int]]] = {}
+    for file in files:
+        wanted.setdefault(name_key(str(file[1])), file)
+    missing = [file for file in wanted.values() if not file[1].exists()]
 
     needed = sum(source.stat().st_size for source, _, _ in missing)
     free = shutil.disk_usage(player_folder).free
@@ -100,12 +141,29 @@ def copy_albums(
         ctx.check_cancelled()
         label = f"{target.parent.name} - {target.stem}"
         ctx.progress(index, len(missing), label, album_id)
+        if len(f"/{target.relative_to(player_folder)}".encode()) > PATH_BYTES:
+            logger.warning("Path too long for Rockbox, shorten the name: %s", source)
         target.parent.mkdir(parents=True, exist_ok=True)
         _copy_file(source, part, target)
         stats.copied += 1
         stats.copied_bytes += target.stat().st_size
     logger.info("Copied %d files to the Player", stats.copied)
     return stats
+
+
+def _tidal_files(
+    db: Database, albums_root: Path, player_folder: Path
+) -> list[tuple[Path, Path, Optional[int]]]:
+    """Return each file of the saved albums, its place on the Player and its album."""
+    files: list[tuple[Path, Path, Optional[int]]] = []
+    with db.session() as session:
+        for album in session.scalars(select(Album).where(Album.in_tidal.is_(True))):
+            for path in (track.file_path for track in album.tracks if track.file_path):
+                source = album_path(path, albums_root)
+                if source.is_file():
+                    target = album_file_on_player(player_folder, path)
+                    files.append((source, target, album.id))
+    return files
 
 
 def _copy_file(source: Path, part: Path, target: Path) -> None:

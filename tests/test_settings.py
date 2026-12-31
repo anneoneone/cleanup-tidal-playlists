@@ -27,10 +27,11 @@ def test_defaults_without_config_file(home: Home, isolated_home: Path) -> None:
 def test_load_from_toml_expands_user(home: Home, isolated_home: Path) -> None:
     home.config_file.write_text(
         'music_folder = "~/dj/mp3"\nbandcamp_folder = "/Volumes/HDD/Bandcamp"\n'
-        "ffmpeg_quality = 0\n"
+        'ffmpeg_quality = 0\ntidal_albums_folder = "~/dj/Library/Tidal"\n'
     )
     settings = Settings.load(home)
     assert settings.music_folder == isolated_home / "dj" / "mp3"
+    assert settings.tidal_albums_folder == isolated_home / "dj" / "Library" / "Tidal"
     assert settings.bandcamp_folder == Path("/Volumes/HDD/Bandcamp")
     assert settings.ffmpeg_quality == 0
 

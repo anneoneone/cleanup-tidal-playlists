@@ -113,6 +113,8 @@ export const DOWNLOAD_QUALITIES = ["LOW", "HIGH", "LOSSLESS", "HI_RES_LOSSLESS"]
 /** `SettingsOut.values` (typed by hand; the API sends a plain object). */
 export interface SettingsValues {
   music_folder: string;
+  tidal_albums_folder: string | null;
+  owned_albums_folder: string | null;
   bandcamp_folder: string | null;
   rekordbox_db: string | null;
   tag_mapping: string | null;

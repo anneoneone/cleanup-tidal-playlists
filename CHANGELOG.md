@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   progress of each album
 - "Copy" on the Artists page copies missing albums to a music player with Rockbox
   (`player_folder` setting). It only adds files
+- The saved Tidal albums can have a folder of their own (`tidal_albums_folder`
+  setting). Albums you have as files can stay in another folder
+  (`owned_albums_folder` setting); "Copy" puts both on the player
 - A sync of all playlists runs your own script that copies the playlists to the
   player, when the player is connected (`player_sync_script` setting)
 

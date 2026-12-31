@@ -293,6 +293,7 @@ def _download(
         ctx,
         playlist,
         album_ids=album_ids,
+        tidal_albums_folder=settings.tidal_albums_folder,
     )
     app.auth.persist()
     return stats

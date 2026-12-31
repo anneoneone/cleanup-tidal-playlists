@@ -121,8 +121,9 @@ function Content({
   const onDisk = sum(all, (album) => album.tracks_with_file);
   const available = sum(all, availableTracks);
   const unavailable = sum(all, unavailableTracks);
-  const toCopy = sum(all, missingOnPlayer);
-  const copyable = sum(saved, (album) => album.tracks_with_file);
+  const toCopy =
+    sum(all, missingOnPlayer) + data.owned_files - data.owned_files_on_player;
+  const copyable = sum(saved, (album) => album.tracks_with_file) + data.owned_files;
   const left = available - onDisk;
 
   const job = stream?.job;
@@ -212,7 +213,7 @@ function Content({
       ? `${currentJob.label} is running`
       : unavailable > 0
         ? `${formatCount(unavailable)} more ${unavailable === 1 ? "is" : "are"} not available on Tidal`
-        : "Files are in the Artists folder",
+        : "Files are in the Tidal albums folder",
     <Button
       variant={left > 0 ? "primary" : "secondary"}
       disabled={locked || left === 0}
@@ -229,9 +230,8 @@ function Content({
   const player = stage(
     "player",
     connected
-      ? toCopy > 0
-        ? "Player connected"
-        : "Nothing left to copy"
+      ? (toCopy > 0 ? "Player connected" : "Nothing left to copy") +
+          (data.owned_files > 0 ? `, ${formatCount(data.owned_files)} owned` : "")
       : `Plug it in. No Rockbox at ${data.player_folder}`,
     <Button
       variant={connected && toCopy > 0 && left === 0 ? "primary" : "secondary"}

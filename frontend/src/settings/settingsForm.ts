@@ -4,6 +4,8 @@ import { DOWNLOAD_QUALITIES, TARGET_FORMATS } from "../api/types";
 /** Form state: every value as the input shows it. */
 export interface SettingsForm {
   music_folder: string;
+  tidal_albums_folder: string;
+  owned_albums_folder: string;
   bandcamp_folder: string;
   rekordbox_db: string;
   tag_mapping: string;
@@ -23,6 +25,8 @@ export type SettingsErrors = Partial<Record<SettingsField | "_form", string>>;
 
 const TEXT_FIELDS = [
   "music_folder",
+  "tidal_albums_folder",
+  "owned_albums_folder",
   "bandcamp_folder",
   "rekordbox_db",
   "tag_mapping",
@@ -30,6 +34,8 @@ const TEXT_FIELDS = [
   "player_sync_script",
 ] as const;
 const OPTIONAL_TEXT = new Set<SettingsField>([
+  "tidal_albums_folder",
+  "owned_albums_folder",
   "bandcamp_folder",
   "rekordbox_db",
   "tag_mapping",
@@ -53,6 +59,8 @@ function text(value: unknown, fallback = ""): string {
 export function toForm(values: Record<string, unknown>): SettingsForm {
   return {
     music_folder: text(values.music_folder),
+    tidal_albums_folder: text(values.tidal_albums_folder),
+    owned_albums_folder: text(values.owned_albums_folder),
     bandcamp_folder: text(values.bandcamp_folder),
     rekordbox_db: text(values.rekordbox_db),
     tag_mapping: text(values.tag_mapping),

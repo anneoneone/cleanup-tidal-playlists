@@ -110,6 +110,14 @@
             "title": "Albums",
             "type": "array"
           },
+          "owned_files": {
+            "title": "Owned Files",
+            "type": "integer"
+          },
+          "owned_files_on_player": {
+            "title": "Owned Files On Player",
+            "type": "integer"
+          },
           "player_folder": {
             "anyOf": [
               {
@@ -134,7 +142,9 @@
           }
         },
         "required": [
-          "albums"
+          "albums",
+          "owned_files",
+          "owned_files_on_player"
         ],
         "title": "AlbumsOut",
         "type": "object"
@@ -563,6 +573,8 @@
           "field": {
             "enum": [
               "music_folder",
+              "tidal_albums_folder",
+              "owned_albums_folder",
               "bandcamp_folder",
               "rekordbox_db",
               "tag_mapping",
@@ -1760,7 +1772,7 @@
     },
     "/api/albums/copy": {
       "post": {
-        "description": "Copy the files of saved albums that the Player does not have yet.",
+        "description": "Copy the album files that the Player does not have yet.",
         "operationId": "post_copy_albums_api_albums_copy_post",
         "responses": {
           "202": {

@@ -3,6 +3,8 @@ import { errorsFromServer, toForm, toPayload } from "./settingsForm";
 
 const values = {
   music_folder: "/music/mp3",
+  tidal_albums_folder: "/library/Tidal",
+  owned_albums_folder: null,
   bandcamp_folder: null,
   rekordbox_db: "/rb/master.db",
   tag_mapping: null,

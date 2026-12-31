@@ -15,7 +15,13 @@ from ..db import repository as repo
 from ..db.engine import Database
 from ..db.models import AlbumTrack, DownloadStatus, Playlist, Track
 from ..jobs import JobContext
-from ..music.paths import require_music_folder, to_stored_path
+from ..music.paths import (
+    album_path,
+    require_folder,
+    require_music_folder,
+    tidal_albums_root,
+    to_stored_path,
+)
 from .candidates import (
     AlbumCandidate,
     DownloadCandidate,
@@ -64,6 +70,7 @@ def run_downloads(
     playlist_name: Optional[str] = None,
     *,
     album_ids: Optional[Collection[int]] = None,
+    tidal_albums_folder: Optional[Path] = None,
     check_installed: bool = True,
 ) -> DownloadStats:
     """Download every Tidal track that has no file yet.
@@ -72,13 +79,16 @@ def run_downloads(
     ``album_ids``, only the tracks of these albums are downloaded.
     """
     stats = DownloadStats()
+    albums_root = tidal_albums_root(music_folder, tidal_albums_folder)
     with db.session() as session:
         require_music_folder(music_folder, repo.stores_music_files(session))
         candidates: list[Union[DownloadCandidate, AlbumCandidate]] = []
         if album_ids is None:
             candidates += find_candidates(session, music_folder, playlist_name)
         if playlist_name is None:
-            candidates += find_album_candidates(session, music_folder, album_ids)
+            if tidal_albums_folder is not None:
+                require_folder(tidal_albums_folder, "Tidal albums folder")
+            candidates += find_album_candidates(session, albums_root, album_ids)
     stats.candidates = len(candidates)
     if not candidates:
         return stats
@@ -111,6 +121,7 @@ def run_downloads(
             downloader,
             candidate,
             music_folder,
+            albums_root,
             target_format,
             ffmpeg_quality,
             ffmpeg,
@@ -124,12 +135,16 @@ def _download_one(
     downloader: Downloader,
     candidate: Union[DownloadCandidate, AlbumCandidate],
     music_folder: Path,
+    albums_root: Path,
     target_format: str,
     ffmpeg_quality: int,
     ffmpeg: str,
     stats: DownloadStats,
 ) -> None:
-    target_dir = music_folder / candidate.folder
+    if isinstance(candidate, AlbumCandidate):
+        target_dir = album_path(candidate.folder, albums_root)
+    else:
+        target_dir = music_folder / candidate.folder
     label = f"{candidate.artist} - {candidate.title}"
     try:
         raw = downloader.download(candidate.tidal_id, target_dir)
@@ -147,21 +162,19 @@ def _download_one(
         return
 
     if isinstance(candidate, AlbumCandidate):
-        _record_album_file(db, candidate, final, music_folder)
+        _record_album_file(db, candidate, final)
     else:
         _record_file(db, candidate, final, music_folder)
     stats.downloaded += 1
     logger.info("Downloaded %s", label)
 
 
-def _record_album_file(
-    db: Database, candidate: AlbumCandidate, file: Path, music_folder: Path
-) -> None:
+def _record_album_file(db: Database, candidate: AlbumCandidate, file: Path) -> None:
     file = file.replace(file.with_name(f"{candidate.stem}{file.suffix}"))
     with db.session() as session:
         track = session.get(AlbumTrack, candidate.track_id)
         if track is not None:
-            track.file_path = to_stored_path(file, music_folder)
+            track.file_path = f"{candidate.folder}/{file.name}"
 
 
 def _record_file(

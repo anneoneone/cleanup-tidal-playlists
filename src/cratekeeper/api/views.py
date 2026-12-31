@@ -32,11 +32,17 @@ from ..download.tidal_dl import downloader_available
 from ..jobs import Job
 from ..migrate import v1_db_path
 from ..music.paths import (
+    album_path,
     first_existing_file,
     music_folder_problem,
-    resolve_stored_path,
+    tidal_albums_root,
 )
-from ..player import PlayerCopyStats, album_file_on_player, player_problem
+from ..player import (
+    PlayerCopyStats,
+    album_file_on_player,
+    owned_files,
+    player_problem,
+)
 from ..rekordbox.connection import RekordboxError, rekordbox_running
 from ..rekordbox.naming import NameRules, added_date
 from ..rekordbox.planner import is_vanished
@@ -129,15 +135,15 @@ def status_out(app: App) -> StatusOut:
             detail=problem or str(settings.music_folder),
         )
     ]
-    if settings.bandcamp_folder is not None:
-        checks.append(
-            Check(
-                key="bandcamp_folder",
-                label="Bandcamp folder",
-                ok=settings.bandcamp_folder.is_dir(),
-                detail=str(settings.bandcamp_folder),
+    for key, label, folder in (
+        ("tidal_albums_folder", "Tidal albums folder", settings.tidal_albums_folder),
+        ("owned_albums_folder", "Owned albums folder", settings.owned_albums_folder),
+        ("bandcamp_folder", "Bandcamp folder", settings.bandcamp_folder),
+    ):
+        if folder is not None:
+            checks.append(
+                Check(key=key, label=label, ok=folder.is_dir(), detail=str(folder))
             )
-        )
     try:
         checks.append(
             Check(
@@ -415,7 +421,8 @@ def playlist_detail_out(app: App, playlist_id: int) -> Optional[PlaylistDetailOu
 
 def albums_out(app: App) -> AlbumsOut:
     """Return all albums, sorted by artist and year."""
-    music_folder, player = app.settings.music_folder, app.settings.player_folder
+    settings, player = app.settings, app.settings.player_folder
+    root = tidal_albums_root(settings.music_folder, settings.tidal_albums_folder)
     problem = player_problem(player)
     albums = []
     with app.db.session() as session:
@@ -427,7 +434,7 @@ def albums_out(app: App) -> AlbumsOut:
                 track
                 for track in album.tracks
                 if not track.file_path
-                or not resolve_stored_path(track.file_path, music_folder).is_file()
+                or not album_path(track.file_path, root).is_file()
             ]
             on_player = 0
             if player is not None and problem is None:
@@ -442,7 +449,7 @@ def albums_out(app: App) -> AlbumsOut:
                     year=album.year,
                     cover_url=album.cover_url,
                     saved=album.in_tidal,
-                    folder=album.folder,
+                    folder=str(album_path(album.folder, root)),
                     tracks_total=album.num_tracks,
                     tracks_with_file=len(album.tracks) - len(missing),
                     tracks_unavailable=sum(
@@ -456,8 +463,15 @@ def albums_out(app: App) -> AlbumsOut:
                     tracks_on_player=on_player,
                 )
             )
+    owned: list[Path] = []
+    if settings.owned_albums_folder is not None and player is not None:
+        owned = list(owned_files(settings.owned_albums_folder, player).values())
     return AlbumsOut(
         albums=albums,
+        owned_files=len(owned),
+        owned_files_on_player=(
+            sum(path.is_file() for path in owned) if problem is None else 0
+        ),
         player_folder=str(player) if player is not None else None,
         player_problem=problem,
     )

@@ -113,6 +113,8 @@ describe("Settings path pickers", () => {
   const settings: SettingsOut = {
     values: {
       music_folder: "/Users/me/Music",
+      tidal_albums_folder: null,
+      owned_albums_folder: null,
       bandcamp_folder: null,
       rekordbox_db: null,
       tag_mapping: null,

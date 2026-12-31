@@ -181,6 +181,8 @@ class AlbumsOut(BaseModel):
     """All albums, and why nothing can be copied to the Player (if so)."""
 
     albums: list[AlbumOut]
+    owned_files: int  # files of owned albums, which are not in `albums`
+    owned_files_on_player: int
     player_folder: Optional[str] = None
     player_problem: Optional[str] = None
 

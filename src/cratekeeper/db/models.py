@@ -653,7 +653,7 @@ class Album(Base):
     year: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     num_tracks: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     cover_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
-    # Stored form, relative to the Music folder; never changes (keeps the files)
+    # Stored form, ``Artists/…`` (see music/paths.py); never changes (keeps the files)
     folder: Mapped[str] = mapped_column(String(1000), unique=True, nullable=False)
     # True while the album is saved on Tidal
     in_tidal: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
@@ -684,7 +684,7 @@ class AlbumTrack(Base):
     title: Mapped[str] = mapped_column(String(500), nullable=False)
     volume_number: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     track_number: Mapped[int] = mapped_column(Integer, nullable=False)
-    # Stored form, relative to the Music folder
+    # Stored form, ``Artists/…`` (see music/paths.py)
     file_path: Mapped[Optional[str]] = mapped_column(String(1000), nullable=True)
     tidal_unavailable: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False
