@@ -31,7 +31,8 @@ Playlist names carry emojis that decide the Rekordbox folder and the genre, e.g.
 
 ## Install
 
-Needs macOS, Python 3.12+ and Rekordbox 6 or 7.
+Needs macOS, Python 3.12+ and Rekordbox 6 or 7. Without Rekordbox it also runs on
+Linux, see [Use it on other computers](#use-it-on-other-computers).
 
 ```bash
 pip install -e .
@@ -105,6 +106,26 @@ cratekeeper backups              # list; `backups restore <ID>` restores
 the deletion group), `--full` (fetch every Tidal playlist again), `--allow-shrink`
 (accept that Tidal lists far fewer playlists than before).
 
+## Use it on other computers
+
+Keep the music, the database and Cratekeeper itself on one exFAT drive, and run it from
+there on any Mac or Linux computer. Such a computer does not need Rekordbox: a sync
+reads Tidal, downloads, and copies playlists and albums to the player. It makes no Plan.
+The next sync on the computer with Rekordbox plans the new files.
+
+`drive/build.py` builds the `Cratekeeper` folder for the drive, with a start file for
+Mac and one for Linux (Intel and ARM). Run it with the Python of an installation that
+has `tidal-dl-ng`:
+
+```bash
+<python> drive/build.py /Volumes/<drive>/Cratekeeper <folder of the player script>
+```
+
+It does not write `home/`: put your Cratekeeper home there. The folder layout of the
+music on the drive is set in [drive/start.sh](drive/start.sh), and
+[drive/README.txt](drive/README.txt) tells how to use it. Your Tidal login is on the
+drive then: whoever has the drive can use your account.
+
 ## Safety
 
 - The Plan is built on a copy of the Rekordbox library and writes nothing.
@@ -127,8 +148,8 @@ the deletion group), `--full` (fetch every Tidal playlist again), `--allow-shrin
 ## Settings
 
 `~/.cratekeeper/config.toml` (or the Settings page). Every key can be overridden
-with an environment variable `CRATEKEEPER_<KEY>`; `CRATEKEEPER_HOME` moves the whole
-folder.
+with an environment variable `CRATEKEEPER_<KEY>`; the Settings page then refuses to
+change it and keeps it out of the file. `CRATEKEEPER_HOME` moves the whole folder.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -136,6 +157,7 @@ folder.
 | `tidal_albums_folder` | `Artists` in the Music folder | Folder for the albums saved on Tidal, as `<artist>/<album>/`. It must exist. Move the files yourself when you change it |
 | `owned_albums_folder` | – | Folder with the albums you have as files, as `<artist>/<album>/`. They are only copied to the player |
 | `bandcamp_folder` | – | Folder with one sub-folder per Bandcamp playlist |
+| `use_rekordbox` | `true` | Off: a sync makes no Plan, does not read the Bandcamp and Music folders, and copies albums to the player too |
 | `rekordbox_db` | auto | Rekordbox `master.db` |
 | `tag_mapping` | built-in | Playlist tag mapping file (emoji → tag, folders) |
 | `player_folder` | – | Drive of a music player with Rockbox, e.g. `/Volumes/PLAYER` |
