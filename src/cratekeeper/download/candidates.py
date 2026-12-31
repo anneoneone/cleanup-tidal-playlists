@@ -16,10 +16,10 @@ from ..db.models import Album, AlbumTrack, Playlist, PlaylistTrack, Track
 from ..music.paths import (
     AUDIO_EXTENSIONS,
     PLAYLISTS_DIR,
+    album_path,
     first_existing_file,
     nfc,
     safe_name,
-    to_stored_path,
 )
 
 _UNSAFE = re.compile(r"[/:\x00]")
@@ -48,7 +48,7 @@ class AlbumCandidate:
     tidal_id: str
     artist: str
     title: str
-    folder: str  # stored form, relative to the Music folder
+    folder: str  # stored form, ``Artists/…``
     stem: str  # file name without extension
 
 
@@ -108,7 +108,7 @@ def find_candidates(
 
 
 def find_album_candidates(
-    session: Session, music_folder: Path, album_ids: Optional[Collection[int]] = None
+    session: Session, albums_root: Path, album_ids: Optional[Collection[int]] = None
 ) -> list[AlbumCandidate]:
     """Return tracks of saved albums (all, or only ``album_ids``) that have no file.
 
@@ -130,9 +130,11 @@ def find_album_candidates(
             paths = [f"{album.folder}/{stem}{ext}" for ext in AUDIO_EXTENSIONS]
             if track.file_path:
                 paths.insert(0, track.file_path)
-            found = first_existing_file(paths, music_folder)
+            found = next(
+                (p for p in paths if album_path(p, albums_root).is_file()), None
+            )
             if found is not None:
-                track.file_path = to_stored_path(found, music_folder)
+                track.file_path = found
             elif not track.tidal_unavailable:
                 result.append(
                     AlbumCandidate(

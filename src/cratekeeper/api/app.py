@@ -28,7 +28,12 @@ from ..music.library_import import (
     import_library_track,
     import_target,
 )
-from ..music.paths import FolderMissingError, is_playlists_folder
+from ..music.paths import (
+    FolderMissingError,
+    file_key,
+    is_playlists_folder,
+    tidal_albums_root,
+)
 from ..pipeline import (
     PlanClosedError,
     SyncOptions,
@@ -209,14 +214,19 @@ def _router() -> APIRouter:  # noqa: C901 - one place lists every route
 
     @router.post("/albums/copy", response_model=JobOut, status_code=202)
     def post_copy_albums(core: Core) -> JobOut:
-        """Copy the files of saved albums that the Player does not have yet."""
+        """Copy the album files that the Player does not have yet."""
         settings = core.settings
         return _start(
             core,
             "player",
             "Copy albums to the Player",
             lambda ctx: copy_albums(
-                core.db, settings.music_folder, settings.player_folder, ctx
+                core.db,
+                settings.music_folder,
+                settings.player_folder,
+                ctx,
+                tidal_albums_folder=settings.tidal_albums_folder,
+                owned_albums_folder=settings.owned_albums_folder,
             ),
         )
 
@@ -318,6 +328,7 @@ def _router() -> APIRouter:  # noqa: C901 - one place lists every route
         except ValidationError as exc:
             raise HTTPException(status_code=422, detail=exc.errors()) from exc
         _check_music_folder(settings.music_folder)
+        _check_owned_albums_folder(settings)
         settings.save(core.home)
         core.reload_settings()
         return _settings_out(core)
@@ -470,10 +481,25 @@ def _check_music_folder(path: Path) -> None:
             f"This is the Playlists folder. Choose the folder that holds it: "
             f"{path.parent}"
         )
-        raise HTTPException(
-            status_code=422,
-            detail=[{"loc": ["music_folder"], "msg": message, "type": "value_error"}],
-        )
+        raise _field_error("music_folder", message)
+
+
+def _check_owned_albums_folder(settings: Settings) -> None:
+    """Refuse owned albums inside or around the folder downloads go into."""
+    if settings.owned_albums_folder is None:
+        return
+    root = tidal_albums_root(settings.music_folder, settings.tidal_albums_folder)
+    tidal, owned = Path(file_key(root)), Path(file_key(settings.owned_albums_folder))
+    if owned.is_relative_to(tidal) or tidal.is_relative_to(owned):
+        message = f"Choose a folder apart from the Tidal albums folder ({root})"
+        raise _field_error("owned_albums_folder", message)
+
+
+def _field_error(field: str, message: str) -> HTTPException:
+    return HTTPException(
+        status_code=422,
+        detail=[{"loc": [field], "msg": message, "type": "value_error"}],
+    )
 
 
 def _settings_out(core: App) -> SettingsOut:

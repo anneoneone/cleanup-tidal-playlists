@@ -26,7 +26,7 @@ from cratekeeper.db import (
 from cratekeeper.download.runner import DownloadStats, run_downloads
 from cratekeeper.download.tidal_dl import TrackUnavailableError
 from cratekeeper.jobs import Job, JobCancelled, JobContext
-from cratekeeper.music.paths import safe_name
+from cratekeeper.music.paths import FolderMissingError, safe_name
 from cratekeeper.player import PlayerError, copy_albums, sync_playlists
 from cratekeeper.tidal.albums import refresh_albums
 from cratekeeper.tidal.client import (
@@ -289,6 +289,39 @@ def test_download_marks_volumes_and_unavailable_tracks(
     assert download(db, music, FakeDownloader()).candidates == 0
 
 
+def test_albums_can_have_a_folder_of_their_own(
+    db: Database, music: Path, tmp_path: Path
+) -> None:
+    refresh_albums(db, FakeAlbums())
+    download(db, music, FakeDownloader(gone="12"))
+    tidal = tmp_path / "Library" / "Tidal"
+
+    def run() -> DownloadStats:
+        return run_downloads(
+            db,
+            music,
+            "mp3",
+            2,
+            FakeDownloader,
+            album_ids=[1],
+            tidal_albums_folder=tidal,
+            check_installed=False,
+        )
+
+    with pytest.raises(FolderMissingError, match="Tidal albums folder not found"):
+        run()  # e.g. the drive is unplugged: nothing is created in its place
+    assert not tidal.exists()
+
+    tidal.mkdir(parents=True)
+    (music / "Artists" / "AC-DC").rename(tidal / "AC-DC")
+    assert run().candidates == 0  # the moved files are found
+
+    (tidal / "AC-DC" / "Kid A- Live-" / "01 - One.mp3").unlink()
+    assert run().downloaded == 1
+    assert files(tidal) == ["AC-DC/Kid A- Live-/01 - One.mp3"]
+    assert files(music) == []
+
+
 @pytest.fixture
 def library(db: Database, music: Path) -> FakeAlbums:
     source = FakeAlbums()
@@ -320,6 +353,47 @@ def test_copy_adds_missing_files_only(
     library.albums = []
     refresh_albums(db, library)
     assert copy_albums(db, music, card, ctx).copied == 0
+
+
+def test_copy_adds_owned_albums(
+    db: Database,
+    music: Path,
+    card: Path,
+    library: FakeAlbums,
+    ctx: JobContext,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    owned = tmp_path / "Owned"
+    long_name = "x" * 240 + ".wav"
+    for name in (
+        "Da Hool/What?/01 - Intro.flac",
+        "Da Hool/What?/folder.jpg",
+        "Da Hool/What?/._01 - Intro.flac",
+        f"Da Hool/What?/{long_name}",
+        "ac-dc/Kid A- Live-/01 - One.mp3",  # also saved on Tidal
+    ):
+        (owned / name).parent.mkdir(parents=True, exist_ok=True)
+        (owned / name).write_bytes(b"owned")
+
+    def copy() -> int:
+        return copy_albums(db, music, card, ctx, owned_albums_folder=owned).copied
+
+    assert copy() == 4
+    assert files(card / "Music" / "Artists") == [
+        "AC-DC/Kid A- Live-/01 - One.mp3",
+        "AC-DC/Kid A- Live-/02 - Two.mp3",
+        "Da Hool/What-/01 - Intro.flac",
+        f"Da Hool/What-/{long_name}",
+    ]
+    one = card / "Music" / "Artists" / "AC-DC" / "Kid A- Live-" / "01 - One.mp3"
+    assert one.read_bytes() == b"11"  # the Tidal file
+    warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert len(warnings) == 1 and long_name in warnings[0]
+
+    owned.rename(tmp_path / "unplugged")
+    with pytest.raises(FolderMissingError, match="Owned albums folder not found"):
+        copy()
 
 
 def test_copy_refuses_a_missing_or_full_player(
@@ -432,6 +506,53 @@ def test_albums_api_lists_and_copies(tmp_path: Path, music: Path, card: Path) ->
     done = client.get(f"/api/jobs/{job.id}").json()
     assert (done["status"], done["result"]["copied"]) == ("succeeded", 1)
     assert client.get("/api/albums").json()["albums"][0]["tracks_on_player"] == 1
+
+
+def test_albums_api_uses_both_album_folders(
+    tmp_path: Path, music: Path, card: Path
+) -> None:
+    core = App.open()
+    refresh_albums(core.db, FakeAlbums())
+    download(core.db, music, FakeDownloader())
+    tidal, owned = tmp_path / "Library" / "Tidal", tmp_path / "Library" / "Owned"
+    tidal.parent.mkdir()
+    (music / "Artists").rename(tidal)
+    (owned / "Da Hool" / "LP").mkdir(parents=True)
+    (owned / "Da Hool" / "LP" / "01 - Intro.flac").write_bytes(b"flac")
+    client = TestClient(create_app(core, 8765, extra_hosts={"testserver"}))
+    headers = {"X-Cratekeeper": "1"}
+
+    def save(owned_folder: Path) -> Any:
+        values = client.get("/api/settings").json()["values"] | {
+            "music_folder": str(music),
+            "player_folder": str(card),
+            "tidal_albums_folder": str(tidal),
+            "owned_albums_folder": str(owned_folder),
+        }
+        return client.put("/api/settings", json=values, headers=headers)
+
+    # Downloads go into the Tidal folder, so the two must stay apart.
+    for wrong in (tidal, tidal.parent, tidal / "Owned"):
+        response = save(wrong)
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"] == ["owned_albums_folder"]
+    assert save(owned).status_code == 200
+
+    body = client.get("/api/albums").json()
+    assert (body["owned_files"], body["owned_files_on_player"]) == (1, 0)
+    album = body["albums"][0]
+    assert album["folder"] == str(tidal / "AC-DC" / "Kid A- Live-")
+    assert (album["tracks_with_file"], album["tracks_on_player"]) == (2, 0)
+    checks = {c["key"]: c["ok"] for c in client.get("/api/status").json()["checks"]}
+    assert checks["tidal_albums_folder"] and checks["owned_albums_folder"]
+
+    job_id = client.post("/api/albums/copy", headers=headers).json()["id"]
+    job = core.runner.get(job_id)
+    assert job is not None and job.wait(20)
+    assert client.get(f"/api/jobs/{job_id}").json()["result"]["copied"] == 3
+    body = client.get("/api/albums").json()
+    assert body["owned_files_on_player"] == 1
+    assert body["albums"][0]["tracks_on_player"] == 2
 
 
 def test_albums_api_refreshes_from_tidal(monkeypatch: pytest.MonkeyPatch) -> None:

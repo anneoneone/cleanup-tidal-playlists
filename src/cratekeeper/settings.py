@@ -33,6 +33,8 @@ class Settings(BaseModel):
     music_folder: Path = Field(
         default_factory=lambda: Path.home() / "Music" / "Tidal" / "mp3"
     )
+    tidal_albums_folder: Optional[Path] = None
+    owned_albums_folder: Optional[Path] = None
     bandcamp_folder: Optional[Path] = None
     rekordbox_db: Optional[Path] = None
     tag_mapping: Optional[Path] = None
@@ -48,6 +50,8 @@ class Settings(BaseModel):
 
     @field_validator(
         "music_folder",
+        "tidal_albums_folder",
+        "owned_albums_folder",
         "bandcamp_folder",
         "rekordbox_db",
         "tag_mapping",

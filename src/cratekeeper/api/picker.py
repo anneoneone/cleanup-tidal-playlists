@@ -17,6 +17,8 @@ from typing import Literal, Optional
 
 PickField = Literal[
     "music_folder",
+    "tidal_albums_folder",
+    "owned_albums_folder",
     "bandcamp_folder",
     "rekordbox_db",
     "tag_mapping",
@@ -40,6 +42,8 @@ class PickTarget:
 
 TARGETS: dict[PickField, PickTarget] = {
     "music_folder": PickTarget("folder", "Choose the Music folder"),
+    "tidal_albums_folder": PickTarget("folder", "Choose the Tidal albums folder"),
+    "owned_albums_folder": PickTarget("folder", "Choose the Owned albums folder"),
     "bandcamp_folder": PickTarget("folder", "Choose the Bandcamp folder"),
     "rekordbox_db": PickTarget(
         "file", "Choose the Rekordbox library (master.db)", ("db",)

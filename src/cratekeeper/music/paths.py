@@ -39,6 +39,22 @@ def playlists_root(music_folder: Path) -> Path:
     return music_folder / PLAYLISTS_DIR
 
 
+def tidal_albums_root(music_folder: Path, tidal_albums_folder: Optional[Path]) -> Path:
+    """Return the folder that holds the saved Tidal albums, one sub-folder per artist.
+
+    Without a folder of their own, they are in the Music folder.
+    """
+    return tidal_albums_folder or music_folder / ARTISTS_DIR
+
+
+def album_path(stored: str, albums_root: Path) -> Path:
+    """Return where an album folder or file (stored form, ``Artists/…``) is on disk.
+
+    The stored form does not name the real folder, so albums can move to another one.
+    """
+    return albums_root / Path(stored).relative_to(ARTISTS_DIR)
+
+
 def is_playlists_folder(path: Path) -> bool:
     """Return whether ``path`` is named like the Playlists folder.
 

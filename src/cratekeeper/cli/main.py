@@ -210,12 +210,13 @@ def status_command(obj: dict[str, Any]) -> None:
 
     row("Home", str(app.home.root))
     row("Music folder", str(settings.music_folder), settings.music_folder.is_dir())
-    if settings.bandcamp_folder:
-        row(
-            "Bandcamp folder",
-            str(settings.bandcamp_folder),
-            settings.bandcamp_folder.is_dir(),
-        )
+    for label, folder in (
+        ("Tidal albums folder", settings.tidal_albums_folder),
+        ("Owned albums folder", settings.owned_albums_folder),
+        ("Bandcamp folder", settings.bandcamp_folder),
+    ):
+        if folder:
+            row(label, str(folder), folder.is_dir())
     try:
         location = app.rekordbox()
         row("Rekordbox library", str(location.db_path), True)

@@ -32,7 +32,7 @@ export interface paths {
     put?: never;
     /**
      * Post Copy Albums
-     * @description Copy the files of saved albums that the Player does not have yet.
+     * @description Copy the album files that the Player does not have yet.
      */
     post: operations["post_copy_albums_api_albums_copy_post"];
     delete?: never;
@@ -500,6 +500,10 @@ export interface components {
     AlbumsOut: {
       /** Albums */
       albums: components["schemas"]["AlbumOut"][];
+      /** Owned Files */
+      owned_files: number;
+      /** Owned Files On Player */
+      owned_files_on_player: number;
       /** Player Folder */
       player_folder?: string | null;
       /** Player Problem */
@@ -664,6 +668,8 @@ export interface components {
        */
       field:
         | "music_folder"
+        | "tidal_albums_folder"
+        | "owned_albums_folder"
         | "bandcamp_folder"
         | "rekordbox_db"
         | "tag_mapping"

@@ -135,6 +135,18 @@ function SettingsEditor({ data }: { data: SettingsOut }) {
             "The folder that holds the Playlists folder, not the Playlists folder itself.",
           )}
           {path(
+            "tidal_albums_folder",
+            "Tidal albums folder",
+            "Optional. Your saved Tidal albums are downloaded into it. It must exist. When you change it, move the files yourself.",
+            "Artists, in the Music folder",
+          )}
+          {path(
+            "owned_albums_folder",
+            "Owned albums folder",
+            "Optional. Albums you have as files, one sub-folder per artist and album. They are only copied to the Player.",
+            "Not used",
+          )}
+          {path(
             "bandcamp_folder",
             "Bandcamp folder",
             "Optional. One sub-folder per Playlist.",
@@ -170,7 +182,7 @@ function SettingsEditor({ data }: { data: SettingsOut }) {
           {path(
             "player_folder",
             "Player folder",
-            "Optional. The drive of a music player with Rockbox. Albums are copied to its Music/Artists folder.",
+            "Optional. The drive of a music player with Rockbox. Tidal and owned albums are copied to its Music/Artists folder.",
             "Not used",
           )}
           {path(
