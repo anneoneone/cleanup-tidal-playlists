@@ -6,11 +6,11 @@ import pytest
 
 import cratekeeper.pipeline as pipeline
 from cratekeeper.app import App
-from cratekeeper.backups import list_backups
+from cratekeeper.backups import BackupError, list_backups
 from cratekeeper.db import Playlist, Run
 from cratekeeper.db import repository as repo
 from cratekeeper.db.models import RunKind
-from cratekeeper.jobs import JobContext, JobRunner, JobStatus, held_lock
+from cratekeeper.jobs import Job, JobContext, JobRunner, JobStatus, held_lock
 from cratekeeper.pipeline import (
     PlanClosedError,
     SyncOptions,
@@ -204,6 +204,42 @@ def test_partly_applied_plan_is_closed(app: App) -> None:
         )
     with pytest.raises(PlanClosedError, match=f"applied in run {partly}"):
         check_plan_open(app, sync_id)
+
+
+def test_sync_without_rekordbox_downloads_and_fills_the_player(
+    app: App, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_mp3: Any
+) -> None:
+    music = app.settings.music_folder
+    make_mp3(music / "Playlists" / "Peak" / "A - B.mp3")
+    first = run_job(app, lambda ctx: sync(app, ctx, SyncOptions(offline=True)))
+    full = pipeline.create_backup(app.home, app.db, "x", app.rekordbox())
+
+    def fail(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("must not be called without Rekordbox")
+
+    for name in ("refresh_bandcamp", "refresh_music_folder", "build_plan"):
+        monkeypatch.setattr(pipeline, name, fail)
+    monkeypatch.setattr(pipeline, "TidalClient", lambda s: FakeTidal({}))
+    monkeypatch.setattr(pipeline, "_download", lambda *a: pipeline.DownloadStats())
+    app.settings.use_rekordbox = False
+    app.settings.owned_albums_folder = tmp_path / "Owned"
+    make_mp3(tmp_path / "Owned" / "Band" / "LP" / "01.mp3")
+    card = tmp_path / "card"
+    app.settings.player_folder = card
+
+    outcome = run_job(app, lambda ctx: sync(app, ctx, SyncOptions()))
+    assert outcome.plan is None  # and no Player: nothing to copy to
+    assert list(outcome.summary) == ["backup", "tidal", "albums", "download"]
+    (card / ".rockbox").mkdir(parents=True)
+    outcome = run_job(app, lambda ctx: sync(app, ctx, SyncOptions()))
+    assert outcome.summary["player_albums"]["copied"] == 1
+    assert (card / "Music" / "Artists" / "Band" / "LP" / "01.mp3").is_file()
+
+    # The older Plan and the full Backup are for the computer with Rekordbox.
+    with pytest.raises(PlanClosedError, match="turned off on this computer"):
+        apply(app, JobContext(Job("apply")), first.run_id)
+    with pytest.raises(BackupError, match="turned off on this computer"):
+        restore(app, JobContext(Job("restore")), full.id)
 
 
 def test_sync_updates_the_player_and_goes_on_if_that_fails(

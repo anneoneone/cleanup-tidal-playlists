@@ -118,11 +118,12 @@ function PlanReviewBody({ data }: { data: PlanOut }) {
       )}
 
       {appliedBy === null && supersededBy !== null && (
-        <Notice tone="warning" title="A newer Plan exists">
-          <Link className="underline" to={`/plans/${supersededBy}`}>
+        <Notice tone="warning" title="A newer sync exists">
+          <Link className="underline" to={`/history/${supersededBy}`}>
             Run {supersededBy}
           </Link>{" "}
-          made a newer Plan from newer data. This one can no longer be applied.
+          read newer data. This Plan can no longer be applied. Apply the Plan of that run,
+          or run a new sync.
         </Notice>
       )}
 
@@ -196,7 +197,7 @@ function PlanReviewBody({ data }: { data: PlanOut }) {
                     {appliedBy !== null
                       ? `Already applied in run ${appliedBy}`
                       : supersededBy !== null
-                        ? `Replaced by the Plan of run ${supersededBy}`
+                        ? `Replaced by run ${supersededBy}`
                         : `${count} of ${groups.length} selected · Plan from ${formatRelative(createdAt)}`}
                   </p>
                   <Button

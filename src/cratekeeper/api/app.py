@@ -39,14 +39,14 @@ from ..pipeline import (
     SyncOptions,
     apply,
     check_plan_open,
+    copy_albums_to_player,
     download_albums,
     load_plan,
     refresh_saved_albums,
     restore,
     sync,
 )
-from ..player import copy_albums
-from ..settings import Settings
+from ..settings import Settings, env_name
 from ..sticks import scan
 from .picker import InvalidPickError, PickerBusyError, PickerError, pick_path
 from .schemas import (
@@ -215,19 +215,11 @@ def _router() -> APIRouter:  # noqa: C901 - one place lists every route
     @router.post("/albums/copy", response_model=JobOut, status_code=202)
     def post_copy_albums(core: Core) -> JobOut:
         """Copy the album files that the Player does not have yet."""
-        settings = core.settings
         return _start(
             core,
             "player",
             "Copy albums to the Player",
-            lambda ctx: copy_albums(
-                core.db,
-                settings.music_folder,
-                settings.player_folder,
-                ctx,
-                tidal_albums_folder=settings.tidal_albums_folder,
-                owned_albums_folder=settings.owned_albums_folder,
-            ),
+            lambda ctx: copy_albums_to_player(core, ctx),
         )
 
     @router.post("/sync", response_model=JobOut, status_code=202)
@@ -327,6 +319,7 @@ def _router() -> APIRouter:  # noqa: C901 - one place lists every route
             )
         except ValidationError as exc:
             raise HTTPException(status_code=422, detail=exc.errors()) from exc
+        _check_overrides(core.settings, settings)
         _check_music_folder(settings.music_folder)
         _check_owned_albums_folder(settings)
         settings.save(core.home)
@@ -493,6 +486,14 @@ def _check_owned_albums_folder(settings: Settings) -> None:
     if owned.is_relative_to(tidal) or tidal.is_relative_to(owned):
         message = f"Choose a folder apart from the Tidal albums folder ({root})"
         raise _field_error("owned_albums_folder", message)
+
+
+def _check_overrides(current: Settings, wanted: Settings) -> None:
+    """Refuse to change a value that an environment variable sets on this computer."""
+    for name in Settings.overrides():
+        if getattr(wanted, name) != getattr(current, name):
+            message = f"Set by {env_name(name)} on this computer"
+            raise _field_error(name, message)
 
 
 def _field_error(field: str, message: str) -> HTTPException:

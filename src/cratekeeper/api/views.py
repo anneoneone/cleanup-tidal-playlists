@@ -120,6 +120,22 @@ def backup_out(info: BackupInfo) -> BackupOut:
     return BackupOut(**asdict(info))
 
 
+def _rekordbox_checks(app: App, running: bool) -> list[Check]:
+    try:
+        ok, detail = True, str(app.rekordbox().db_path)
+    except RekordboxError as exc:
+        ok, detail = False, str(exc)
+    return [
+        Check(key="rekordbox_library", label="Rekordbox library", ok=ok, detail=detail),
+        Check(
+            key="rekordbox_app",
+            label="Rekordbox app",
+            ok=None,
+            detail="running (close it before Apply)" if running else "closed",
+        ),
+    ]
+
+
 def status_out(app: App) -> StatusOut:
     """Build the dashboard status."""
     settings = app.settings
@@ -144,32 +160,10 @@ def status_out(app: App) -> StatusOut:
             checks.append(
                 Check(key=key, label=label, ok=folder.is_dir(), detail=str(folder))
             )
-    try:
-        checks.append(
-            Check(
-                key="rekordbox_library",
-                label="Rekordbox library",
-                ok=True,
-                detail=str(app.rekordbox().db_path),
-            )
-        )
-    except RekordboxError as exc:
-        checks.append(
-            Check(
-                key="rekordbox_library",
-                label="Rekordbox library",
-                ok=False,
-                detail=str(exc),
-            )
-        )
-    running = rekordbox_running()
+    running = settings.use_rekordbox and rekordbox_running()
+    if settings.use_rekordbox:
+        checks += _rekordbox_checks(app, running)
     checks += [
-        Check(
-            key="rekordbox_app",
-            label="Rekordbox app",
-            ok=None,
-            detail="running (close it before Apply)" if running else "closed",
-        ),
         Check(
             key="tidal_login",
             label="Tidal login",

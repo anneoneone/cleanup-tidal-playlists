@@ -237,6 +237,17 @@ function SettingsEditor({ data }: { data: SettingsOut }) {
       <Card title="Rekordbox and Backups">
         <div className="space-y-5">
           <Toggle
+            label="Use Rekordbox on this computer"
+            hint="When off, a sync makes no Plan. It downloads, then copies Playlists and albums to the Player."
+            checked={form.use_rekordbox}
+            onChange={(checked) => set("use_rekordbox", checked)}
+          />
+          {errors.use_rekordbox && (
+            <p className="text-xs text-red-700 dark:text-red-400">
+              {errors.use_rekordbox}
+            </p>
+          )}
+          <Toggle
             label="Remove tracks from Rekordbox playlists"
             hint="When a Track leaves a Playlist, the Plan removes it from the Rekordbox playlist too."
             checked={form.prune_tracks}

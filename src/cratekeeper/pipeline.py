@@ -1,5 +1,9 @@
 """Sync = Refresh → Download → Plan. Apply and Restore are separate steps.
 
+Without Rekordbox (``use_rekordbox`` off, for the other computers a drive is used on),
+a sync makes no Plan and copies the albums to the Player too. It leaves the Bandcamp and
+Music folders alone: the next sync on the computer with Rekordbox reads them.
+
 Each function runs inside a job (see ``jobs.py``) and records a run, so the
 History screen can show what happened and the Plan can be applied later.
 """
@@ -12,7 +16,13 @@ from dataclasses import asdict, dataclass
 from typing import Any, Optional
 
 from .app import App
-from .backups import BackupInfo, create_backup, restore_backup
+from .backups import (
+    BackupError,
+    BackupInfo,
+    create_backup,
+    get_backup,
+    restore_backup,
+)
 from .bandcamp.refresh import refresh_bandcamp
 from .db import repository as repo
 from .db.models import RunKind, RunStatus
@@ -20,7 +30,7 @@ from .download.runner import DownloadStats, run_downloads
 from .download.tidal_dl import TidalDownloader
 from .jobs import JobCancelled, JobContext
 from .music.refresh import refresh_music_folder
-from .player import sync_playlists
+from .player import PlayerCopyStats, copy_albums, player_problem, sync_playlists
 from .rekordbox.applier import ApplyResult, apply_plan
 from .rekordbox.connection import RekordboxLocation, planning_copy, require_closed
 from .rekordbox.plan import DELETE_GROUP, Plan
@@ -56,7 +66,7 @@ class SyncOutcome:
     """Result of a sync run."""
 
     run_id: int
-    plan: Plan
+    plan: Optional[Plan]  # None without Rekordbox
     summary: dict[str, Any]
 
 
@@ -77,6 +87,7 @@ def sync(app: App, ctx: JobContext, options: SyncOptions) -> SyncOutcome:
             session, RunKind.SYNC, scope=options.playlist, options=asdict(options)
         ).id
     summary: dict[str, Any] = {}
+    plan: Optional[Plan] = None
     try:
         ctx.step("Backup")
         backup = create_backup(
@@ -104,25 +115,17 @@ def sync(app: App, ctx: JobContext, options: SyncOptions) -> SyncOutcome:
                 albums = refresh_albums(app.db, client, ctx, full=options.full)
                 summary["albums"] = asdict(albums)
             app.auth.persist()
-        ctx.step("Refresh Bandcamp")
-        summary["bandcamp"] = asdict(
-            refresh_bandcamp(app.db, settings.bandcamp_folder, ctx, options.playlist)
-        )
-        ctx.step("Refresh Music folder")
-        summary["music"] = asdict(
-            refresh_music_folder(app.db, settings.music_folder, ctx, options.playlist)
-        )
+        if settings.use_rekordbox:
+            summary |= _refresh_folders(app, ctx, options.playlist)
         if options.download and not options.offline:
             ctx.step("Download")
             summary["download"] = asdict(_download(app, ctx, options.playlist))
-        if settings.player_sync_script is not None and options.playlist is None:
-            ctx.step("Player")
-            summary["player"] = asdict(
-                sync_playlists(settings.player_sync_script, settings.player_folder, ctx)
-            )
-        ctx.step("Plan")
-        plan = build_plan(app, options.playlist)
-        summary["plan"] = plan.totals()
+        if options.playlist is None:
+            summary |= _sync_player(app, ctx)
+        if settings.use_rekordbox:
+            ctx.step("Plan")
+            plan = build_plan(app, options.playlist)
+            summary["plan"] = plan.totals()
     except JobCancelled:
         _finish(app, run_id, RunStatus.CANCELLED, summary)
         raise
@@ -131,6 +134,43 @@ def sync(app: App, ctx: JobContext, options: SyncOptions) -> SyncOutcome:
         raise
     _finish(app, run_id, RunStatus.SUCCEEDED, summary, plan=plan)
     return SyncOutcome(run_id=run_id, plan=plan, summary=summary)
+
+
+def _refresh_folders(
+    app: App, ctx: JobContext, playlist: Optional[str]
+) -> dict[str, Any]:
+    settings = app.settings
+    ctx.step("Refresh Bandcamp")
+    bandcamp = refresh_bandcamp(app.db, settings.bandcamp_folder, ctx, playlist)
+    ctx.step("Refresh Music folder")
+    music = refresh_music_folder(app.db, settings.music_folder, ctx, playlist)
+    return {"bandcamp": asdict(bandcamp), "music": asdict(music)}
+
+
+def _sync_player(app: App, ctx: JobContext) -> dict[str, Any]:
+    settings = app.settings
+    summary: dict[str, Any] = {}
+    if settings.player_sync_script is not None:
+        ctx.step("Player")
+        summary["player"] = asdict(
+            sync_playlists(settings.player_sync_script, settings.player_folder, ctx)
+        )
+    if not settings.use_rekordbox and player_problem(settings.player_folder) is None:
+        summary["player_albums"] = asdict(copy_albums_to_player(app, ctx))
+    return summary
+
+
+def copy_albums_to_player(app: App, ctx: JobContext) -> PlayerCopyStats:
+    """Copy the album files that the Player does not have yet (records no run)."""
+    settings = app.settings
+    return copy_albums(
+        app.db,
+        settings.music_folder,
+        settings.player_folder,
+        ctx,
+        tidal_albums_folder=settings.tidal_albums_folder,
+        owned_albums_folder=settings.owned_albums_folder,
+    )
 
 
 def refresh_saved_albums(app: App, ctx: JobContext) -> AlbumRefreshStats:
@@ -188,8 +228,14 @@ def check_plan_open(app: App, plan_run_id: int) -> None:
     """Raise :class:`PlanClosedError` if the Plan must not be applied any more.
 
     After an Apply, Rekordbox has changed. After a newer sync, the database has newer
-    Source data. Both need a new Plan.
+    Source data. Both need a new Plan. A Plan is for the Rekordbox library of one
+    computer.
     """
+    if not app.settings.use_rekordbox:
+        raise PlanClosedError(
+            "Rekordbox is turned off on this computer. Apply the Plan on the computer "
+            "with your Rekordbox library."
+        )
     with app.db.session() as session:
         applied = repo.plan_apply_run(session, plan_run_id)
         newer = repo.newer_sync_run(session, plan_run_id)
@@ -198,7 +244,9 @@ def check_plan_open(app: App, plan_run_id: int) -> None:
             f"This Plan was applied in run {applied}. Run a new sync first."
         )
     if newer is not None:
-        raise PlanClosedError(f"Run {newer} made a newer Plan. Apply that one.")
+        raise PlanClosedError(
+            f"Run {newer} is a newer sync. Apply its Plan, or run a new sync."
+        )
 
 
 def apply(
@@ -248,6 +296,12 @@ def apply(
 
 def restore(app: App, ctx: JobContext, backup_id: str) -> BackupInfo:
     """Restore a Backup (a Backup of the current state is taken first)."""
+    full = get_backup(app.home, backup_id).kind == "full"
+    if full and not app.settings.use_rekordbox:
+        raise BackupError(
+            "This Backup holds a Rekordbox library, and Rekordbox is turned off on "
+            "this computer. Restore it on the computer with that library."
+        )
     ctx.step("Restore")
     info = restore_backup(
         app.home,

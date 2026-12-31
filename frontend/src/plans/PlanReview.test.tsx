@@ -183,16 +183,16 @@ describe("PlanReview", () => {
     expect(screen.getByLabelText("Peak Time 🏢⬆️")).toBeEnabled();
   });
 
-  it("disables Apply when a newer Plan exists", async () => {
+  it("disables Apply when a newer sync exists", async () => {
     respond({ ...planOut, superseded_by: 9 });
     renderPlan();
-    expect(await screen.findByText("A newer Plan exists")).toBeInTheDocument();
+    expect(await screen.findByText("A newer sync exists")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Run 9" })).toHaveAttribute(
       "href",
-      "/plans/9",
+      "/history/9",
     );
     expect(screen.getByRole("button", { name: "Apply 2 groups" })).toBeDisabled();
-    expect(screen.getByText("Replaced by the Plan of run 9")).toBeInTheDocument();
+    expect(screen.getByText("Replaced by run 9")).toBeInTheDocument();
   });
 
   it("selects all except the delete group, and none", async () => {
