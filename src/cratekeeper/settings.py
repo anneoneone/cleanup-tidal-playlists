@@ -36,6 +36,7 @@ class Settings(BaseModel):
     tidal_albums_folder: Optional[Path] = None
     owned_albums_folder: Optional[Path] = None
     bandcamp_folder: Optional[Path] = None
+    use_rekordbox: bool = True  # False: a sync makes no Plan (see pipeline.py)
     rekordbox_db: Optional[Path] = None
     tag_mapping: Optional[Path] = None
     player_folder: Optional[Path] = None
@@ -65,34 +66,32 @@ class Settings(BaseModel):
     @classmethod
     def load(cls, home: Home) -> Settings:
         """Read ``config.toml`` and apply ``CRATEKEEPER_*`` environment overrides."""
-        data: dict[str, Any] = {}
-        if home.config_file.exists():
-            try:
-                data = tomllib.loads(home.config_file.read_text(encoding="utf-8"))
-            except tomllib.TOMLDecodeError as exc:
-                raise SettingsError(f"{home.config_file}: {exc}") from exc
-
-        for name in cls.model_fields:
-            raw = os.environ.get(ENV_PREFIX + name.upper())
-            if raw is not None:
-                data[name] = raw
-
+        data = _read_file(home) | cls.overrides()
         try:
             return cls.model_validate(data)
         except ValidationError as exc:
             raise SettingsError(_format_validation_error(exc)) from exc
 
+    @classmethod
+    def overrides(cls) -> dict[str, str]:
+        """Return the values set by ``CRATEKEEPER_*`` environment variables."""
+        raw = {name: os.environ.get(env_name(name)) for name in cls.model_fields}
+        return {name: value for name, value in raw.items() if value is not None}
+
     def save(self, home: Home) -> None:
         """Write the settings to ``config.toml``.
 
-        Unset optional values are left out.
+        Unset optional values are left out. A value from the environment is only for
+        this computer: the file keeps its own.
         """
         home.root.mkdir(parents=True, exist_ok=True)
+        stored, overrides = _read_file(home), self.overrides()
         data = {
             key: str(value) if isinstance(value, Path) else value
             for key, value in self.model_dump().items()
-            if value is not None
+            if value is not None and key not in overrides
         }
+        data |= {key: stored[key] for key in overrides if key in stored}
         home.config_file.write_text(tomli_w.dumps(data), encoding="utf-8")
 
     def tag_mapping_path(self, home: Home) -> Path:
@@ -106,6 +105,20 @@ class Settings(BaseModel):
         if home.tag_mapping_file.exists():
             return home.tag_mapping_file
         return default_tag_mapping_path()
+
+
+def env_name(field: str) -> str:
+    """Return the environment variable that overrides a setting."""
+    return ENV_PREFIX + field.upper()
+
+
+def _read_file(home: Home) -> dict[str, Any]:
+    if not home.config_file.exists():
+        return {}
+    try:
+        return tomllib.loads(home.config_file.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as exc:
+        raise SettingsError(f"{home.config_file}: {exc}") from exc
 
 
 def default_tag_mapping_path() -> Path:

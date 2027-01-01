@@ -30,6 +30,7 @@ from .music.paths import (
     require_folder,
     safe_name,
     tidal_albums_root,
+    to_stored_path,
 )
 
 logger = logging.getLogger(__name__)
@@ -86,7 +87,7 @@ def owned_files(owned_albums_folder: Path, player_folder: Path) -> dict[Path, Pa
         file: root.joinpath(
             *(
                 safe_name(part, NAME_BYTES)
-                for part in file.relative_to(owned_albums_folder).parts
+                for part in Path(to_stored_path(file, owned_albums_folder)).parts
             )
         )
         for file in list_audio_files(owned_albums_folder, recursive=True)

@@ -33,7 +33,7 @@ def title_and_artist(path: Path, tags: Optional[FileTags]) -> tuple[str, str]:
 
 def new_file_track(path: Path, stored_path: str, tags: Optional[FileTags]) -> Track:
     """Build a Track for a file (not added to a session)."""
-    title, artist = title_and_artist(path, tags)
+    title, artist = title_and_artist(Path(stored_path), tags)
     stat = path.stat()
     return Track(
         title=title,

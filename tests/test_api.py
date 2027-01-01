@@ -1,6 +1,7 @@
 import json
 import shutil
 import threading
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -201,6 +202,36 @@ def test_sync_plan_apply_flow(client: TestClient, core: App) -> None:
     assert client.get("/api/plans/12345").status_code == 404
 
 
+def test_values_from_the_environment_stay_out_of_the_shared_settings_file(
+    client: TestClient, core: App, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    core.home.config_file.write_text(
+        core.home.config_file.read_text() + 'player_folder = "/Volumes/CARD"\n'
+    )
+    monkeypatch.setenv("CRATEKEEPER_USE_REKORDBOX", "false")
+    monkeypatch.setenv("CRATEKEEPER_PLAYER_FOLDER", str(tmp_path / "CARD"))
+    core.reload_settings()
+
+    checks = [c["key"] for c in client.get("/api/status").json()["checks"]]
+    assert "music_folder" in checks and "rekordbox_library" not in checks
+
+    values = client.get("/api/settings").json()["values"]
+    assert (values["use_rekordbox"], values["port"]) == (False, 8765)
+    values["port"] = 9000
+    response = client.put("/api/settings", json=values, headers=HEADERS)
+    assert response.status_code == 200, response.text
+    stored = tomllib.loads(core.home.config_file.read_text())
+    assert (stored["port"], stored["player_folder"]) == (9000, "/Volumes/CARD")
+    assert "use_rekordbox" not in stored
+
+    values["use_rekordbox"] = True
+    response = client.put("/api/settings", json=values, headers=HEADERS)
+    assert response.status_code == 422
+    error = response.json()["detail"][0]
+    assert error["loc"] == ["use_rekordbox"]
+    assert "CRATEKEEPER_USE_REKORDBOX" in error["msg"]
+
+
 def test_older_plan_is_superseded_by_a_newer_sync(
     client: TestClient, core: App
 ) -> None:
@@ -215,7 +246,7 @@ def test_older_plan_is_superseded_by_a_newer_sync(
         f"/api/plans/{first}/apply", json={"groups": keys}, headers=HEADERS
     )
     assert response.status_code == 409
-    assert f"Run {second} made a newer Plan" in response.json()["detail"]
+    assert f"Run {second} is a newer sync" in response.json()["detail"]
 
 
 def test_event_stream_replays_events_until_the_end(

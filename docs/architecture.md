@@ -40,6 +40,19 @@ flowchart LR
 `runs` (the History screen). A sync run stores its Plan as JSON, so it can be
 applied later from the UI or the CLI.
 
+### Without Rekordbox
+
+`use_rekordbox = false` is for the other computers a drive is used on (`drive/`). The
+sync then skips Refresh Bandcamp, Refresh Music folder and Plan, and copies the albums to
+the Player. The two folder steps are left to the computer with Rekordbox, because the
+database holds absolute paths of Bandcamp files there. Apply and restoring a full Backup
+are refused: both are for one computer's Rekordbox library.
+
+exFAT can't store some characters (`? " : * < > | \`, control characters, a space or dot
+at the end). macOS writes private Unicode characters for them and hides that. Linux shows
+the private ones. `music/paths.py` translates stored paths on Linux when the drive is
+exFAT or FAT32, so both systems find the same files. The database holds the real names.
+
 ## Data model
 
 The tables come from v1 (`tracks`, `playlists`, `playlist_tracks`, …) plus `runs`.
@@ -67,6 +80,9 @@ needs no database change: move the files and they are found. "Refresh" and
 "Download" on the Artists page run only the album part of these two steps, and record
 no run. `albums.cover_url` points to Tidal's image server; the browser loads the cover
 from there. Job events carry album IDs, so the page can show progress per album.
+
+A Download is fetched and converted in a temporary folder, then copied to its place
+through one hidden file. A file that is already there stays.
 
 Migrations live in `db/migrations` and run when Cratekeeper starts.
 

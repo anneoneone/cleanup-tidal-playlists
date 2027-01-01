@@ -5,6 +5,7 @@ import pytest
 from sqlalchemy import select
 
 from cratekeeper.db import Database, Playlist, PlaylistTrack, Track
+from cratekeeper.music import paths
 from cratekeeper.music.library_import import (
     FileNameError,
     _write_new_file,
@@ -91,6 +92,29 @@ def test_playlist_without_folder_gets_one(
         assert playlist.local_folder_path == "Playlists/Mix- A-B 🌃"
         assert len(s.scalars(select(Playlist)).all()) == 1  # no extra Library playlist
     assert library_rows(db, pid) == [("Rain", True)]
+
+
+def test_special_names_on_an_exfat_drive_used_with_linux(
+    db: Database,
+    music: Path,
+    tmp_path: Path,
+    make_mp3,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(paths, "_has_private_names", lambda folder: True)
+    folder = music / "Playlists" / "25-\uf025 Set"
+    make_mp3(folder / "A - One.mp3")
+    pid = add_playlist(db, "25-? Set", local_folder_path="Playlists/25-? Set")
+    source = make_mp3(tmp_path / "x.mp3")
+
+    with source.open("rb") as handle:
+        imported = import_library_track(db, music, pid, "B - Why?.mp3", handle)
+
+    assert imported.file_path == "Playlists/25-? Set/B - Why?.mp3"
+    assert (folder / "B - Why\uf025.mp3").is_file()
+    assert library_rows(db, pid) == [("One", True), ("Why?", True)]
+    with db.session() as s:
+        assert s.scalars(select(Playlist.name)).all() == ["25-? Set"]
 
 
 def test_file_that_matches_a_tidal_track_is_linked_to_it(

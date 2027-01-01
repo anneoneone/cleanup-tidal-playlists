@@ -100,6 +100,9 @@ def sync_command(
     )
     outcome = _run_job(app, "sync", "Sync", lambda ctx: sync(app, ctx, options))
     plan = outcome.plan
+    if plan is None:
+        console.print("Synced. Rekordbox is turned off on this computer: no Plan.")
+        return
     console.rule("Plan")
     print_plan(plan, include_deletions=delete_playlists)
     groups = default_groups(plan)
@@ -217,12 +220,15 @@ def status_command(obj: dict[str, Any]) -> None:
     ):
         if folder:
             row(label, str(folder), folder.is_dir())
-    try:
-        location = app.rekordbox()
-        row("Rekordbox library", str(location.db_path), True)
-    except RekordboxError as exc:
-        row("Rekordbox library", str(exc), False)
-    row("Rekordbox app", "running" if rekordbox_running() else "closed")
+    if settings.use_rekordbox:
+        try:
+            location = app.rekordbox()
+            row("Rekordbox library", str(location.db_path), True)
+        except RekordboxError as exc:
+            row("Rekordbox library", str(exc), False)
+        row("Rekordbox app", "running" if rekordbox_running() else "closed")
+    else:
+        row("Rekordbox", "turned off on this computer")
     row(
         "Tidal login",
         "stored" if app.auth.has_stored_login() else "missing",

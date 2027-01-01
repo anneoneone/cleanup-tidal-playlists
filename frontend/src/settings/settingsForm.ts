@@ -14,6 +14,7 @@ export interface SettingsForm {
   target_format: string;
   ffmpeg_quality: string;
   download_quality: string;
+  use_rekordbox: boolean;
   prune_tracks: boolean;
   backups_keep_full: string;
   backups_keep_db: string;
@@ -69,6 +70,7 @@ export function toForm(values: Record<string, unknown>): SettingsForm {
     target_format: text(values.target_format, TARGET_FORMATS[0]),
     ffmpeg_quality: text(values.ffmpeg_quality, "2"),
     download_quality: text(values.download_quality, "LOSSLESS"),
+    use_rekordbox: values.use_rekordbox !== false,
     prune_tracks: values.prune_tracks !== false,
     backups_keep_full: text(values.backups_keep_full, "20"),
     backups_keep_db: text(values.backups_keep_db, "10"),
@@ -101,6 +103,7 @@ export function toPayload(form: SettingsForm): {
   }
   values.target_format = form.target_format;
   values.download_quality = form.download_quality;
+  values.use_rekordbox = form.use_rekordbox;
   values.prune_tracks = form.prune_tracks;
   if (!(TARGET_FORMATS as readonly string[]).includes(form.target_format)) {
     errors.target_format = "Choose a format";

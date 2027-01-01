@@ -11,7 +11,7 @@ from .db import repository as repo
 from .db.engine import Database
 from .home import Home
 from .jobs import JobBusyError, JobRunner, held_lock
-from .rekordbox.connection import RekordboxLocation, locate
+from .rekordbox.connection import RekordboxError, RekordboxLocation, locate
 from .rekordbox.naming import NameRules
 from .settings import Settings
 from .tidal.auth import TidalAuth
@@ -61,7 +61,9 @@ class App:
         return NameRules.from_file(self.settings.tag_mapping_path(self.home))
 
     def rekordbox(self) -> RekordboxLocation:
-        """Return the Rekordbox library location (raises if not found)."""
+        """Return the Rekordbox library location (raises if not found or not used)."""
+        if not self.settings.use_rekordbox:
+            raise RekordboxError("Rekordbox is turned off on this computer")
         return locate(self.settings.rekordbox_db)
 
     def reload_settings(self) -> Settings:

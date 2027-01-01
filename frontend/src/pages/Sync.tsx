@@ -69,6 +69,17 @@ function JobOutcome({ job }: { job: JobOut }) {
   if (job.status !== "succeeded" || !job.result) return null;
   if (job.kind === "sync") {
     const result = job.result as unknown as SyncJobResult;
+    if (result.empty === undefined) {
+      return (
+        <Notice tone="success" title="Sync finished">
+          Rekordbox is turned off on this computer, so there is no Plan.{" "}
+          <Link className="underline" to={`/history/${result.run_id}`}>
+            See the details in History
+          </Link>
+          .
+        </Notice>
+      );
+    }
     return (
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2">

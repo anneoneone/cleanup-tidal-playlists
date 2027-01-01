@@ -26,6 +26,7 @@ const SECTION_TITLES: Record<string, string> = {
   music: "Refresh Music folder",
   download: "Download",
   player: "Player",
+  player_albums: "Albums on the Player",
 };
 
 export default function RunDetail() {

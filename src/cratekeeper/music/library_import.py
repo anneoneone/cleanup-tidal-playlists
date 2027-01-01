@@ -86,7 +86,7 @@ def import_target(
         folder = playlist_folder(playlist)
         playlist_name = playlist.name
     target = ImportTarget(
-        playlist_name, folder, resolve_stored_path(folder, music_folder) / name
+        playlist_name, folder, resolve_stored_path(f"{folder}/{name}", music_folder)
     )
     if target.path.exists():
         raise FileExistsError(_exists_message(target))

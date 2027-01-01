@@ -13,6 +13,7 @@ const values = {
   target_format: "mp3",
   ffmpeg_quality: 2,
   download_quality: "LOSSLESS",
+  use_rekordbox: false,
   prune_tracks: true,
   backups_keep_full: 20,
   backups_keep_db: 10,

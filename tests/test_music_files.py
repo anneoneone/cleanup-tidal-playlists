@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+from cratekeeper.music import paths
 from cratekeeper.music.matching import Candidate, match_files
 from cratekeeper.music.metadata import FileTags, read_file_tags
 from cratekeeper.music.paths import (
@@ -12,6 +13,7 @@ from cratekeeper.music.paths import (
     music_folder_problem,
     require_folder,
     require_music_folder,
+    resolve_stored_path,
     simplify,
     to_stored_path,
 )
@@ -63,6 +65,29 @@ def test_paths_helpers(tmp_path: Path) -> None:
     assert simplify("Ünïcode & Co. (2024)") == "ünïcodeco2024"
     with pytest.raises(FolderMissingError, match="drive connected"):
         require_folder(tmp_path / "unplugged", "Music folder")
+
+
+def test_private_names_match_what_macos_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Pairs read back on Linux from an exFAT drive that macOS wrote.
+    names = {
+        "25-??-?? Renate 🎉": "25-\uf025\uf025-\uf025\uf025 Renate 🎉",
+        "Diverse R ": "Diverse R\uf028",
+        "s-dots..": "s-dots.\uf029",
+        "dir.dot. ": "dir.dot.\uf028",
+        'a"b*c:d<e>': "a\uf020b\uf021c\uf022d\uf023e\uf024",
+        "f?g\\h|i": "f\uf025g\uf026h\uf027i",
+        "Icon\r": "Icon\uf00d",
+        " lead. x\x7f": " lead. x\x7f",
+    }
+    assert resolve_stored_path("a?/b ", tmp_path) == tmp_path / "a?" / "b "  # a Mac
+    monkeypatch.setattr(paths, "_has_private_names", lambda folder: True)
+    for real, private in names.items():
+        path = tmp_path / private / "x.mp3"
+        assert resolve_stored_path(f"{real}/x.mp3", tmp_path) == path
+        assert to_stored_path(path, tmp_path) == f"{real}/x.mp3"
+    assert resolve_stored_path("/else/a?.mp3", tmp_path) == Path("/else/a?.mp3")
 
 
 def test_music_folder_must_hold_the_playlists_folder(tmp_path: Path) -> None:

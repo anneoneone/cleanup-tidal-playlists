@@ -21,9 +21,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`owned_albums_folder` setting); "Copy" puts both on the player
 - A sync of all playlists runs your own script that copies the playlists to the
   player, when the player is connected (`player_sync_script` setting)
+- Cratekeeper can run from an exFAT drive on other Macs and on Linux
+  (`drive/build.py`). A sync there works without Rekordbox (`use_rekordbox` setting):
+  it reads Tidal, downloads, and copies playlists and albums to the player
+- Linux finds files on an exFAT drive whose names macOS wrote with special characters
+
+### Changed
+
+- Downloads are converted in a temporary folder and then copied into the Music folder,
+  so an interrupted download leaves nothing there
+- A setting that comes from an environment variable is not written to `config.toml`
 
 ### Fixed
 
+- A Plan that a newer sync closed named "a newer Plan" even if that sync made none
 - A Music folder set to its `Playlists` folder made every file look deleted: a sync
   dropped Library tracks and downloaded files again into `Playlists/Playlists`.
   Settings now refuse it, and refresh, Plan, download and import stop when the

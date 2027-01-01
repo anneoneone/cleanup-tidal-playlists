@@ -1,3 +1,4 @@
+import errno
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,6 +17,7 @@ from cratekeeper.download.tidal_dl import (
     downloader_available,
     resolve_downloaded_file,
 )
+from cratekeeper.music import paths
 
 
 @pytest.fixture
@@ -47,21 +49,6 @@ def fake_ffmpeg(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     script.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}:/usr/bin:/bin")
     return script
-
-
-def test_convert_keeps_file_already_at_target(
-    tmp_path: Path, fake_ffmpeg: Path
-) -> None:
-    source = tmp_path / "A - T.flac"
-    source.write_bytes(b"new download")
-    target = tmp_path / "A - T.mp3"
-    target.write_bytes(b"existing file")
-
-    result = runner_module.convert(source, "mp3", 2, str(fake_ffmpeg))
-
-    assert result == target
-    assert target.read_bytes() == b"existing file"
-    assert not source.exists()
 
 
 def seed(db: Database, music: Path) -> None:
@@ -159,6 +146,64 @@ def test_download_converts_and_records_file(
         assert house.local_folder_path == "Playlists/House- Deep-Late 🌃"
     again = run_downloads(db, music, "mp3", 2, lambda: fake, check_installed=False)
     assert again.candidates == 0
+
+
+def test_download_keeps_a_file_that_is_already_there(
+    db: Database, music: Path, fake_ffmpeg: Path
+) -> None:
+    seed(db, music)
+    folder = music / "Playlists" / "House- Deep-Late 🌃"
+    folder.mkdir()
+    existing = folder / "Artist - Track 1.mp3"
+    existing.write_bytes(b"existing file")
+
+    stats = run_downloads(
+        db, music, "mp3", 2, lambda: FakeDownloader(), check_installed=False
+    )
+
+    assert stats.downloaded == 1
+    assert existing.read_bytes() == b"existing file"
+    assert list(folder.iterdir()) == [existing]
+
+
+def test_names_an_exfat_drive_cannot_store_are_mapped_like_on_a_mac(
+    db: Database, music: Path, fake_ffmpeg: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(paths, "_has_private_names", lambda folder: True)
+    seed(db, music)
+    with db.session() as s:
+        s.query(Playlist).filter_by(tidal_id="p1").one().name = "Who? "
+
+    class Quoted(FakeDownloader):
+        def download(self, tidal_id: str, target_dir: Path) -> Path:
+            path = super().download(tidal_id, target_dir)
+            return path.rename(path.with_name('A - "Why?".flac'))
+
+    run_downloads(db, music, "mp3", 2, lambda: Quoted(), check_installed=False)
+
+    file = music / "Playlists" / "Who\uf025" / "A - \uf020Why\uf025\uf020.mp3"
+    assert file.is_file()
+    with db.session() as s:
+        track = s.query(Track).filter_by(tidal_id="1").one()
+        assert track.file_paths == ['Playlists/Who?/A - "Why?".mp3']
+        assert find_candidates(s, music) == []
+
+
+def test_a_full_drive_fails_the_track_and_leaves_no_part_file(
+    db: Database, music: Path, fake_ffmpeg: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed(db, music)
+
+    def full(source: Path, target: Path) -> None:
+        target.write_bytes(b"half")
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(runner_module.shutil, "copyfile", full)
+    stats = run_downloads(
+        db, music, "mp3", 2, lambda: FakeDownloader(), check_installed=False
+    )
+    assert stats.failed == 1 and "No space left on device" in stats.errors[0]
+    assert list((music / "Playlists" / "House- Deep-Late 🌃").iterdir()) == []
 
 
 def test_failures_are_recorded(db: Database, music: Path, fake_ffmpeg: Path) -> None:

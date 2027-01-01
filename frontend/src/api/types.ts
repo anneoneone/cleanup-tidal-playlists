@@ -69,6 +69,7 @@ export interface JobEvent {
 /** `JobOut.result` per job kind. */
 export interface SyncJobResult {
   run_id: number;
+  /** Whether the Plan is empty. Not set without a Plan (Rekordbox turned off). */
   empty?: boolean;
 }
 export interface ApplyJobResult {

@@ -86,6 +86,10 @@ _Avoid_: device, USB stick (that one holds a Rekordbox export)
 **File missing**:
 A **Track** that should have a file and had one, but the file is gone (e.g. deleted by hand).
 
+**Drive**:
+An exFAT drive that holds the music, Cratekeeper's database and Cratekeeper itself, so that a sync can run on any Mac or Linux computer. On a computer without your Rekordbox library, a sync makes no **Plan**.
+_Avoid_: volume, USB stick (that one holds a Rekordbox export)
+
 ### How a sync runs
 
 **Refresh**:
